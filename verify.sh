@@ -3,18 +3,42 @@
 
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 cd "$ROOT"
 
 fail=0
 ok() { printf 'OK    %s\n' "$1"; }
 bad() { printf 'FAIL  %s\n' "$1"; fail=1; }
+# check LABEL COMMAND...: OK when COMMAND succeeds, else FAIL.
+check() {
+  label=$1
+  shift
+  if "$@" >/dev/null 2>&1; then ok "$label"; else bad "$label"; fi
+}
+
+# Everything temporary goes here, removed on exit.
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/retrocrt-verify.XXXXXX")
+finished=0
+trap '[ "$finished" -eq 1 ] || echo "verify: ABORTED (a command failed outside a check)"; rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+# tmux sockets too: a second verify.sh must not reach this one's servers.
+TMUX_TMPDIR=$tmp
+export TMUX_TMPDIR
 
 # shellcheck disable=SC1091
 . "$ROOT/palette"
 
 CANON="$BACKGROUND $BACKGROUND_ALT $FOREGROUND $DIM $CYAN $AMBER $MAGENTA $GREEN $RED $BLUE"
 DERIVED="$VISUAL_BG $DIFF_ADD_BG $DIFF_DELETE_BG $DIFF_CHANGE_BG"
+
+# palette_only FILE PREFIX-REGEX: every RRGGBB after PREFIX is in the palette.
+palette_only() {
+  extra=$(grep -v '^[[:space:]]*#' "$1" | grep -Eio "$2[0-9a-f]{6}" | grep -Eio '[0-9a-f]{6}$' |
+    tr 'A-F' 'a-f' | sort -u | while read -r h; do
+      grep -Eiq "^[A-Z_]+=#${h}\$" palette || printf '%s ' "$h"
+    done)
+  if [ -z "$extra" ]; then ok "$1 hex values are in palette"; else bad "$1 uses colors outside the palette: $extra"; fi
+}
 
 need_hex() {
   file=$1
@@ -74,29 +98,26 @@ fi
 if need_hex adapters/sway/colors $BACKGROUND $BACKGROUND_ALT $FOREGROUND $DIM $CYAN $RED $DIFF_DELETE_BG; then
   ok "adapters/sway/colors canonical colors"
 fi
-if need_hex adapters/sway/bar-colors $BACKGROUND $BACKGROUND_ALT $FOREGROUND $DIM $CYAN $AMBER $RED $DIFF_DELETE_BG; then
-  ok "adapters/sway/bar-colors canonical colors"
-fi
 if need_hex adapters/mako/config $BACKGROUND_ALT $FOREGROUND $DIM $CYAN $RED $DIFF_DELETE_BG; then
   ok "adapters/mako/config canonical colors"
 fi
 if need_hex adapters/swaylock/config $BACKGROUND $BACKGROUND_ALT $FOREGROUND $DIM $CYAN $AMBER $GREEN $RED $DIFF_ADD_BG $DIFF_DELETE_BG $DIFF_CHANGE_BG; then
   ok "adapters/swaylock/config canonical colors"
 fi
-if need_hex adapters/swaynag/config $BACKGROUND $BACKGROUND_ALT $FOREGROUND $CYAN; then
+# swaynag takes RRGGBB without '#'.
+if need_hex adapters/swaynag/config "=${BACKGROUND#\#}" "=${BACKGROUND_ALT#\#}" "=${FOREGROUND#\#}" "=${CYAN#\#}" "=${RED#\#}" "=${AMBER#\#}"; then
   ok "adapters/swaynag/config canonical colors"
 fi
 
 echo
 echo "=== vim colorscheme ==="
 if command -v vim >/dev/null 2>&1; then
-  vimout=$(vim --not-a-term -u NONE -n -es \
+  vimout=$(RETROCRT_PALETTE="$ROOT/palette" vim --not-a-term -u NONE -n -es \
     --cmd "set runtimepath+=${ROOT}/adapters/vim" \
     -c "colorscheme retrocrt" \
-    -S "${ROOT}/testdata/verify-vim.vim" 2>&1) || rc=$?
-  rc=${rc:-0}
+    -S "${ROOT}/testdata/verify-vim.vim" 2>&1) && rc=0 || rc=$?
   if [ "$rc" -eq 0 ]; then
-    ok "vim :colorscheme retrocrt"
+    ok "vim :colorscheme retrocrt; every highlight group stays in the palette"
   else
     bad "vim colorscheme failed (exit $rc) ${vimout}"
   fi
@@ -107,13 +128,12 @@ fi
 echo
 echo "=== nvim colorscheme ==="
 if command -v nvim >/dev/null 2>&1; then
-  nvimout=$(nvim --headless --clean \
+  nvimout=$(RETROCRT_PALETTE="$ROOT/palette" nvim --headless --clean \
     -c "set runtimepath+=${ROOT}/adapters/nvim" \
     -c "colorscheme retrocrt" \
-    -c "luafile ${ROOT}/testdata/verify-nvim.lua" 2>&1) || rc=$?
-  rc=${rc:-0}
+    -c "luafile ${ROOT}/testdata/verify-nvim.lua" 2>&1) && rc=0 || rc=$?
   if [ "$rc" -eq 0 ]; then
-    ok "nvim :colorscheme retrocrt + oil/diagnostic groups"
+    ok "nvim :colorscheme retrocrt; oil, diagnostics, treesitter; every group stays in the palette"
   else
     bad "nvim colorscheme failed (exit $rc) ${nvimout}"
   fi
@@ -123,13 +143,14 @@ fi
 
 echo
 echo "=== yazi theme.toml ==="
-if command -v yazi >/dev/null 2>&1; then
-  ok "yazi binary present (theme is static TOML)"
+if command -v python3 >/dev/null 2>&1; then
+  check "yazi theme.toml is valid TOML" python3 -I -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' adapters/yazi/theme.toml
 else
-  printf 'SKIP  yazi not installed (theme.toml present)\n'
+  printf 'SKIP  python3 not installed (yazi TOML not parsed)\n'
 fi
-grep -q 'fg = "#00d4c8"' adapters/yazi/theme.toml && ok "yazi directories cyan"
-grep -q 'normal_main' adapters/yazi/theme.toml && ok "yazi mode colors present"
+palette_only adapters/yazi/theme.toml '#'
+check "yazi directories cyan" grep -q 'url = "\*/", fg = "#00d4c8"' adapters/yazi/theme.toml
+check "yazi mode colors present" grep -q '^normal_main = .*#00d4c8' adapters/yazi/theme.toml
 if grep -q 'flavors' adapters/yazi/theme.toml; then
   bad "yazi theme references a flavor pack"
 else
@@ -166,31 +187,27 @@ if grep -v '^[[:space:]]*#' "$KT" | grep -v '^[[:space:]]*$' | grep -Eqv '^[a-z0
 else
   ok "kitty lines are 'key #rrggbb'"
 fi
-kitty_hex_ok=1
-for h in $(grep -v '^[[:space:]]*#' "$KT" | grep -Eo '#[0-9a-f]{6}' | sort -u); do
-  if ! grep -Eiq "^[A-Z_]+=${h}\$" palette; then
-    bad "$KT uses $h which is not in palette"
-    kitty_hex_ok=0
-  fi
-done
-[ "$kitty_hex_ok" -eq 1 ] && ok "$KT hex values are in palette"
+palette_only "$KT" '#'
 if grep -Eq '^(font_|font_size|window_padding|background_opacity|shell_integration|include|map )' "$KT"; then
   bad "kitty adapter contains font/padding/opacity/shell integration/binds"
 else
   ok "kitty adapter is colors only"
 fi
-grep -q '^## name: retrocrt' "$KT" && ok "kitty theme is listed by kitty +kitten themes"
+check "kitty theme is listed by kitty +kitten themes" grep -q '^## name: retrocrt' "$KT"
 if command -v kitty >/dev/null 2>&1; then
-  ok "kitty binary present"
+  # Prints the number of bad lines; an unknown key adds a message.
+  ktout=$(kitty +runpy "from kitty.config import load_config; b = []; load_config('$ROOT/$KT', accumulate_bad_lines=b); print(len(b))" 2>&1 || true)
+  if [ "$ktout" = 0 ]; then ok "kitty parses the theme"; else bad "kitty rejects the theme: $ktout"; fi
 else
-  printf 'SKIP  kitty not installed (theme is static)\n'
+  printf 'SKIP  kitty not installed (theme checked statically)\n'
 fi
 grep -q 'set \$term kitty' adapters/sway/sway.conf.fragment && ok "sway \$term is kitty" || bad "sway fragment does not set \$term kitty"
 
 echo
 echo "=== ghostty theme (optional) ==="
-grep -q 'palette = 6=#00d4c8' adapters/ghostty/retrocrt && ok "ghostty cyan ANSI"
-grep -q 'background = #0a0e14' adapters/ghostty/retrocrt && ok "ghostty background"
+check "ghostty cyan ANSI" grep -q '^palette = 6=#00d4c8$' adapters/ghostty/retrocrt
+check "ghostty background" grep -q '^background = #0a0e14$' adapters/ghostty/retrocrt
+palette_only adapters/ghostty/retrocrt '#'
 if grep -Eq 'font-family|window-padding|background-opacity' adapters/ghostty/retrocrt; then
   bad "ghostty adapter contains font/padding/opacity"
 else
@@ -209,8 +226,25 @@ for hex in $BACKGROUND $FOREGROUND $DIM $CYAN $AMBER $MAGENTA $GREEN $RED $BLUE 
   fi
 done
 [ "$foot_ok" -eq 1 ] && ok "adapters/foot/retrocrt canonical colors"
-grep -q '^regular6=00d4c8$' adapters/foot/retrocrt && ok "foot cyan ANSI"
-grep -q '^background=0a0e14$' adapters/foot/retrocrt && ok "foot background"
+check "foot cyan ANSI" grep -q '^regular6=00d4c8$' adapters/foot/retrocrt
+check "foot background" grep -q '^background=0a0e14$' adapters/foot/retrocrt
+palette_only adapters/foot/retrocrt '[= ]'
+# foot >= 1.28 has no [colors] section and ignores everything in it.
+if [ "$(grep -E '^\[' adapters/foot/retrocrt)" = '[colors-dark]' ]; then
+  ok "foot section is [colors-dark]"
+else
+  bad "foot section must be [colors-dark] only ([colors] was removed in foot 1.28)"
+fi
+if command -v foot >/dev/null 2>&1; then
+  printf 'include=%s/adapters/foot/retrocrt\n' "$ROOT" > "$tmp/foot.ini"
+  if footout=$(foot --check-config -c "$tmp/foot.ini" 2>&1); then
+    ok "foot --check-config accepts the theme"
+  else
+    bad "foot rejects the theme: $footout"
+  fi
+else
+  printf 'SKIP  foot not installed (theme checked statically)\n'
+fi
 if grep -Eq '^(font|pad|alpha|term|shell|dpi-aware)' adapters/foot/retrocrt; then
   bad "foot adapter contains font/pad/alpha"
 else
@@ -225,13 +259,21 @@ fi
 echo
 echo "=== zsh adapter ==="
 if command -v zsh >/dev/null 2>&1; then
-  zsh -f -c "source '${ROOT}/adapters/zsh/retrocrt.zsh' && [[ \$CYAN == '#00d4c8' && \$ZSH_HIGHLIGHT_STYLES[command] == fg=#00d4c8 ]]" \
-    && ok "zsh adapter sources" \
-    || bad "zsh adapter failed to source"
+  # Palette next to the adapter, also without ~/.config/retrocrt; nothing exported.
+  mkdir -p "$tmp/zsh/adapters/zsh" "$tmp/nohome"
+  cp adapters/zsh/retrocrt.zsh "$tmp/zsh/adapters/zsh/"
+  sed 's/^CYAN=.*/CYAN=#010203/' palette > "$tmp/zsh/palette"
+  zout=$(HOME="$tmp/nohome" zsh -f -c "source '$tmp/zsh/adapters/zsh/retrocrt.zsh' && print -r -- \$CYAN \$ZSH_HIGHLIGHT_STYLES[command] \$ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE; env | grep -c '^CYAN='" 2>&1 || true)
+  if [ "$zout" = "#010203 fg=#010203 fg=$DIM
+0" ]; then
+    ok "zsh adapter reads the palette next to it and exports nothing"
+  else
+    bad "zsh adapter: $zout"
+  fi
 else
   printf 'SKIP  zsh not installed\n'
 fi
-grep -q 'syntax-highlighting' adapters/zsh/retrocrt.zsh && ok "zsh adapter documents plugin order"
+check "zsh adapter documents plugin order" grep -q 'syntax-highlighting (LAST plugin)' adapters/zsh/retrocrt.zsh
 
 echo
 echo "=== starship (zsh prompt) ==="
@@ -239,14 +281,7 @@ ST=adapters/starship/retrocrt.toml
 if need_hex "$ST" $CANON $VISUAL_BG; then
   ok "$ST canonical colors"
 fi
-st_hex_ok=1
-for h in $(grep -Eio '#[0-9a-f]{6}' "$ST" | tr 'A-F' 'a-f' | sort -u); do
-  if ! grep -Eiq "^[A-Z_]+=${h}\$" palette; then
-    bad "$ST uses $h which is not in palette"
-    st_hex_ok=0
-  fi
-done
-[ "$st_hex_ok" -eq 1 ] && ok "$ST hex values are in palette"
+palette_only "$ST" '#'
 if LC_ALL=C grep -q '[^ -~]' "$ST"; then
   bad "$ST is not ASCII (write glyphs as \\u escapes)"
 else
@@ -286,6 +321,7 @@ for group in ("$git_branch", "$cmd_duration", "$status"):
     # "([arrow](style)$module" opens a conditional group with its own arrow
     assert re.search(r"\(\[[^\]]*\]\([^)]*\)" + re.escape(group), f), group + " is not in a conditional group"
 assert d["status"]["disabled"] is False and d["os"]["disabled"] is False
+assert set(d["os"]["symbols"]) == {"Void", "FreeBSD"}, "os icons are not exactly Void and FreeBSD"
 print("ok")
 EOF
 ); then
@@ -297,11 +333,9 @@ else
   printf 'SKIP  python3 not installed (starship TOML not parsed)\n'
 fi
 if command -v starship > /dev/null 2>&1; then
-  if STARSHIP_CONFIG="$ROOT/$ST" starship print-config > /dev/null 2>&1; then
-    ok "starship loads the theme"
-  else
-    bad "starship rejects the theme"
-  fi
+  # A bad key or value is only a warning; the exit status stays 0.
+  stwarn=$(STARSHIP_LOG=warn STARSHIP_CONFIG="$ROOT/$ST" starship print-config 2>&1 >/dev/null || echo failed)
+  if [ -z "$stwarn" ]; then ok "starship loads the theme without warnings"; else bad "starship: $stwarn"; fi
   case $(cd "$ROOT" && STARSHIP_CONFIG="$ROOT/$ST" starship prompt --status=1 --terminal-width=100 2> /dev/null) in
     *'224;80;80'*) ok "starship renders the error pill in RED" ;;
     *) bad "starship render has no RED error pill" ;;
@@ -312,7 +346,7 @@ fi
 
 echo
 echo "=== tmux adapter ==="
-if grep -q 'bind-key\|bind -' adapters/tmux/retrocrt.conf; then
+if grep -Eq 'bind-key|bind -' adapters/tmux/retrocrt.conf; then
   bad "tmux adapter contains keybinds"
 else
   ok "tmux adapter has no keybinds"
@@ -333,7 +367,8 @@ else
   ok "tmux adapter does not rewrite window-status-format"
 fi
 need_hex adapters/tmux/battery $GREEN $AMBER $RED $DIM && ok "tmux battery uses semantic colors"
-if [ -x "${ROOT}/adapters/tmux/battery" ] || [ -f "${ROOT}/adapters/tmux/battery" ]; then
+check "tmux battery is executable (tmux runs it directly)" test -x adapters/tmux/battery
+if [ -f "${ROOT}/adapters/tmux/battery" ]; then
   batout=$(sh "${ROOT}/adapters/tmux/battery") || true
   case "$batout" in
     *BAT*) ok "tmux battery script runs (${batout})" ;;
@@ -341,20 +376,25 @@ if [ -x "${ROOT}/adapters/tmux/battery" ] || [ -f "${ROOT}/adapters/tmux/battery
   esac
 fi
 
-# Battery on both default systems, laptop and PC, without the hardware:
-# a fake sysfs for Arch, fake uname/sysctl for FreeBSD.
-fx=$(mktemp -d "${TMPDIR:-/tmp}/retrocrt-battery.XXXXXX")
+# Battery on both systems, laptop and PC, without the hardware: a fake sysfs
+# for Void, fake uname/sysctl for FreeBSD.
+fx=$tmp/battery
 fake_ps() { # dir name key value ...
   d="$fx/$1/$2"
   mkdir -p "$d"
   shift 2
   while [ $# -gt 1 ]; do printf '%s\n' "$2" > "$d/$1"; shift 2; done
 }
-fake_ps arch-laptop AC type Mains online 1
-fake_ps arch-laptop BAT0 type Battery capacity 87 status Charging present 1
-fake_ps arch-laptop hidpp_battery_0 type Battery scope Device capacity 40
-fake_ps arch-pc AAA_gamepad type Battery scope Device capacity 55
-fake_ps arch-pc ACAD type Mains online 1
+fake_ps void-laptop AC type Mains online 1
+fake_ps void-laptop BAT0 type Battery capacity 87 status Charging present 1
+fake_ps void-laptop hidpp_battery_0 type Battery scope Device capacity 40
+fake_ps void-pc AAA_gamepad type Battery scope Device capacity 55
+fake_ps void-pc ACAD type Mains online 1
+# Two batteries: 5% of 20 Wh and 95% of 60 Wh are 72% of 80 Wh.
+fake_ps void-two BAT0 type Battery capacity 5 status Discharging energy_full 20000000
+fake_ps void-two BAT1 type Battery capacity 95 status Charging energy_full 60000000
+fake_ps void-bay BAT0 type Battery capacity 33 status Discharging
+fake_ps void-bay BAT1 type Battery present 0 capacity 0
 mkdir -p "$fx/none" "$fx/bsd-laptop" "$fx/bsd-pc"
 for b in bsd-laptop bsd-pc; do
   printf '#!/bin/sh\necho FreeBSD\n' > "$fx/$b/uname"
@@ -373,21 +413,22 @@ bat_case() { # label expected sysfs-dir path-prefix mode
     bad "battery $1 $5: expected '${2}' got '${got}'"
   fi
 }
-bat_case "Arch laptop"  "#[fg=$GREEN]BAT 87%+" arch-laptop "" auto
-bat_case "Arch laptop"  "#[fg=$GREEN]BAT 87%+" arch-laptop "" on
-bat_case "Arch laptop"  ""                     arch-laptop "" off
-bat_case "Arch PC (gamepad battery only)" ""   arch-pc     "" auto
-bat_case "Arch PC (gamepad battery only)" "#[fg=$DIM]BAT --" arch-pc "" on
+bat_case "Void laptop" "#[fg=$GREEN]BAT 87%+" void-laptop "" auto
+bat_case "Void laptop" "#[fg=$GREEN]BAT 87%+" void-laptop "" on
+bat_case "Void laptop" "" void-laptop "" off
+bat_case "Void laptop, two batteries" "#[fg=$GREEN]BAT 72%+" void-two "" auto
+bat_case "Void laptop, empty second bay" "#[fg=$GREEN]BAT 33%" void-bay "" auto
+bat_case "Void PC (gamepad battery only)" "" void-pc "" auto
+bat_case "Void PC (gamepad battery only)" "#[fg=$DIM]BAT --" void-pc "" on
 bat_case "FreeBSD laptop" "#[fg=$AMBER]BAT 28%" none "$fx/bsd-laptop:" auto
 bat_case "FreeBSD PC"     ""                    none "$fx/bsd-pc:"     auto
 bat_case "FreeBSD PC"     ""                    none "$fx/bsd-pc:"     off
 bat_case "FreeBSD PC"     "#[fg=$DIM]BAT --"    none "$fx/bsd-pc:"     on
-rm -rf "$fx"
 
 if command -v tmux >/dev/null 2>&1; then
-  sock=retrocrt-verify
+  sock=v
   tmux -L "$sock" kill-server >/dev/null 2>&1 || true
-  if ! TMUX= tmux -L "$sock" -f "${ROOT}/adapters/tmux/retrocrt.conf" new-session -d -s verify >/dev/null 2>&1; then
+  if ! TMUX='' tmux -L "$sock" -f "${ROOT}/adapters/tmux/retrocrt.conf" new-session -d -s verify >/dev/null 2>&1; then
     bad "tmux failed to start with adapter"
   else
     tmuxout=$(tmux -L "$sock" show -gv status-style 2>&1) || true
@@ -423,6 +464,9 @@ if command -v tmux >/dev/null 2>&1; then
       *'xterm-kitty:utf8'*) ok "tmux treats Kitty as UTF-8 (tmux >= 3.8)" ;;
       *) bad "tmux terminal-features lacks xterm-kitty:utf8" ;;
     esac
+    tmux -L "$sock" source-file "${ROOT}/adapters/tmux/retrocrt.conf" || true
+    [ "$(tmux -L "$sock" show -gv terminal-features | grep -Ec 'RGB|xterm-kitty:utf8')" -eq 2 ] \
+      && ok "tmux reload does not repeat terminal-features" || bad "tmux terminal-features grow on every reload"
     [ "$(tmux -L "$sock" show -gv @retrocrt_battery 2>/dev/null)" = auto ] \
       && ok "tmux @retrocrt_battery defaults to auto" || bad "tmux @retrocrt_battery is not auto"
     tmux -L "$sock" set -g @retrocrt_battery off
@@ -456,14 +500,8 @@ fi
 if need_hex "$TP" $BACKGROUND $BACKGROUND_ALT $FOREGROUND $DIM $CYAN $AMBER $MAGENTA $RED $BLUE $VISUAL_BG $DIFF_DELETE_BG; then
   ok "$TP canonical colors"
 fi
-power_hex_ok=1
-for h in $(grep -Eio '#[0-9a-f]{6}' "$TP" | tr 'A-F' 'a-f' | sort -u); do
-  if ! grep -Eiq "^[A-Z_]+=${h}\$" palette; then
-    bad "$TP uses $h which is not in palette"
-    power_hex_ok=0
-  fi
-done
-[ "$power_hex_ok" -eq 1 ] && ok "$TP hex values are in palette"
+palette_only "$TP" '#'
+palette_only adapters/tmux/retrocrt.conf '#'
 # Uppercase hex breaks inside tmux formats: #D is pane_id, #F window_flags.
 if grep -Eo '#[0-9a-fA-F]{6}' "$TP" | grep -q '[A-F]'; then
   bad "$TP has uppercase hex (tmux expands #D, #F, ...)"
@@ -476,11 +514,11 @@ else
   bad "$TP separators are not \\u escapes (raw glyphs or no UTF-8 fallback)"
 fi
 if command -v tmux >/dev/null 2>&1; then
-  psock=retrocrt-verify-power
+  psock=p
   pt() { tmux -u -L "$psock" "$@"; }
   strip_styles() { sed 's/#\[[^]]*\]//g'; }
   tmux -L "$psock" kill-server >/dev/null 2>&1 || true
-  if ! TMUX= tmux -L "$psock" -f "${ROOT}/adapters/tmux/retrocrt.conf" new-session -d -s verify >/dev/null 2>&1; then
+  if ! TMUX='' tmux -L "$psock" -f "${ROOT}/adapters/tmux/retrocrt.conf" new-session -d -s verify >/dev/null 2>&1; then
     bad "tmux failed to start for power"
   elif ! pt source-file "${ROOT}/$TP" >/dev/null 2>&1; then
     bad "tmux power.conf failed to source"
@@ -557,14 +595,18 @@ if command -v tmux >/dev/null 2>&1; then
       && ok "power separators fall back without UTF-8" || bad "power separators have no non-UTF-8 fallback"
   fi
   tmux -L "$psock" kill-server >/dev/null 2>&1 || true
-  # A section set before sourcing survives (set -o).
-  if TMUX= tmux -L "$psock" -f /dev/null new-session -d -s verify >/dev/null 2>&1; then
+  # A section set before sourcing survives (set -o). A new socket: the server
+  # killed above may still be closing the old one.
+  psock=p2
+  if TMUX='' tmux -L "$psock" -f /dev/null new-session -d -s verify >/dev/null 2>&1; then
     pt set -g @retrocrt_power_left_b 'PRESET'
     pt source-file "${ROOT}/$TP" >/dev/null 2>&1 || true
     case "$(pt display -p '#{T:status-left}' | strip_styles)" in
       *PRESET*) ok "power keeps a section set before sourcing" ;;
       *) bad "power overwrote a section set before sourcing" ;;
     esac
+  else
+    bad "tmux failed to start for the preset section"
   fi
   tmux -L "$psock" kill-server >/dev/null 2>&1 || true
 else
@@ -643,7 +685,19 @@ else
 fi
 
 # Module scripts against fake FreeBSD tools (ifconfig, sysctl, zpool, mixer).
-wbf=$(mktemp -d "${TMPDIR:-/tmp}/retrocrt-waybar.XXXXXX")
+# PATH holds only these and a few base utilities, and BW_SYSPATH keeps lib.sh
+# off /sbin and /usr/local/bin: on Forteca the real zpool, sysctl, and iced-tui
+# would answer in place of the "not installed" cases.
+wbf=$tmp/waybar
+mkdir -p "$wbf/base" "$wbf/none"
+for t in sh awk cat dirname grep head sed tail timeout tr uname wc; do
+  t_path=$(command -v "$t") && ln -s "$t_path" "$wbf/base/$t"
+done
+wb_env() { # tools-dir command...
+  t_dir=$1
+  shift
+  env -i HOME="$wbf" PATH="$wbf/$t_dir:$wbf/base" BW_SYSPATH="$wbf/none" JACK_STATE_DIR="$wbf/jack" "$@"
+}
 wb_tool() { mkdir -p "$wbf/$1"; printf '#!/bin/sh\n%s\n' "$3" > "$wbf/$1/$2"; chmod +x "$wbf/$1/$2"; }
 wb_tool ok ifconfig 'case "$1" in
 -l) echo "bridge0 tap0 em0 em0.40 wgmgmt lo0" ;;
@@ -659,9 +713,9 @@ wb_tool ok mixer 'case "$1" in vol.volume) echo vol.volume=0.75:0.75 ;; vol.mute
 wb_tool bad mixer 'case "$1" in vol.volume) echo vol.volume=0.30:0.30 ;; vol.mute) echo vol.mute=on ;; esac'
 wb_tool ok vpnmgr-bar 'echo "UP name=pl-waw if=wg1"'
 wb_tool bad vpnmgr-bar 'echo "UP name=\$(id)"; echo second'
-mkdir -p "$wbf/none"
 wb_case() { # label tools script args expected-text expected-class
-  out=$(env -i HOME="$wbf" PATH="$wbf/$2:/usr/bin:/bin" sh "${ROOT}/$WD/scripts/$3" $4 2> /dev/null)
+  # shellcheck disable=SC2086 # $4 holds separate arguments
+  out=$(wb_env "$2" sh "${ROOT}/$WD/scripts/$3" $4 2> /dev/null)
   if command -v jq > /dev/null 2>&1; then
     got=$(printf '%s' "$out" | jq -r '"\(.text)|\(.class[0])"' 2> /dev/null || echo "invalid JSON: $out")
   else
@@ -689,24 +743,23 @@ wb_case "no sensor"          none  temp  ""         "--"                off
 wbl=$wbf/calls
 for t in notify-send kitty swaylock sudo iced-tui; do wb_tool act "$t" "echo \"$t \$*\" >> $wbl"; done
 wb_tool nottui notify-send "echo \"notify-send \$*\" >> $wbl"
-: > "$wbl"; env -i HOME="$wbf" PATH="$wbf/nottui:/usr/bin:/bin" sh "${ROOT}/$WD/scripts/ice-action" raise
+: > "$wbl"; wb_env nottui sh "${ROOT}/$WD/scripts/ice-action" raise
 grep -q 'notify-send.*iced-tui is not installed' "$wbl" && ok "waybar ICE action without iced-tui: a message, no error" || bad "waybar ICE action without iced-tui"
-: > "$wbl"; env -i HOME="$wbf" PATH="$wbf/act:/usr/bin:/bin" sh "${ROOT}/$WD/scripts/ice-action" raise
+: > "$wbl"; wb_env act sh "${ROOT}/$WD/scripts/ice-action" raise
 grep -qx 'iced-tui --quickhack 4' "$wbl" && ok "waybar ICE raise runs iced-tui --quickhack 4" || bad "waybar ICE raise: $(cat "$wbl")"
-: > "$wbl"; env -i HOME="$wbf" PATH="$wbf/act:/usr/bin:/bin" JACK_STATE_DIR="$wbf/jack" sh "${ROOT}/$WD/scripts/blackwall-slide"
+: > "$wbl"; wb_env act sh "${ROOT}/$WD/scripts/blackwall-slide"
 if grep -q '^sudo' "$wbl"; then bad "waybar Slide ran sudo without a session"; else ok "waybar Slide without a session: no sudo"; fi
 mkdir -p "$wbf/jack"; : > "$wbf/jack/session"; : > "$wbl"
-env -i HOME="$wbf" PATH="$wbf/act:/usr/bin:/bin" JACK_STATE_DIR="$wbf/jack" sh "${ROOT}/$WD/scripts/blackwall-slide"
+wb_env act sh "${ROOT}/$WD/scripts/blackwall-slide"
 [ "$(tr '\n' '|' < "$wbl")" = "sudo -n /usr/local/bin/jack slide|swaylock -f|" ] \
   && ok "waybar Slide: sudo -n jack slide, then swaylock -f" || bad "waybar Slide calls: $(tr '\n' '|' < "$wbl")"
-rm -rf "$wbf"
 wb_exec_ok=1
 for f in "$WD"/scripts/*; do
   case $f in */lib.sh) continue ;; esac
   [ -x "$f" ] || { bad "waybar $f is not executable"; wb_exec_ok=0; }
 done
 [ "$wb_exec_ok" -eq 1 ] && ok "waybar scripts are executable"
-if grep -n 'pgrep\|eval \|curl\|fetch \|wget' "$WD"/scripts/* > /dev/null; then
+if grep -En 'pgrep|eval |curl|fetch |wget' "$WD"/scripts/* > /dev/null; then
   bad "waybar scripts use pgrep, eval, or the network"
 else
   ok "waybar scripts: no pgrep, eval, or network"
@@ -715,7 +768,8 @@ fi
 # iced-bar (C): -Werror build everywhere; the full test suite runs on FreeBSD
 # (kqueue, a few seconds) or with VERIFY_SLOW=1 elsewhere (1 s re-read).
 if command -v cc > /dev/null 2>&1; then
-  ibtmp=$(mktemp -d "${TMPDIR:-/tmp}/retrocrt-iced.XXXXXX")
+  ibtmp=$tmp/iced
+  mkdir -p "$ibtmp"
   if cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -o "$ibtmp/iced-bar" "$WD/iced-bar/iced-bar.c" 2> "$ibtmp/err"; then
     ok "iced-bar builds (C11, -Wall -Wextra -Wpedantic -Werror)"
     if [ "$(uname -s)" = FreeBSD ] || [ "${VERIFY_SLOW:-0}" = 1 ]; then
@@ -737,37 +791,58 @@ if command -v cc > /dev/null 2>&1; then
   else
     bad "iced-bar does not build: $(head -3 "$ibtmp/err")"
   fi
-  rm -rf "$ibtmp"
 else
   printf 'SKIP  no C compiler (iced-bar not built)\n'
 fi
 
 echo
-echo "=== sway / mako ==="
-if grep -q 'bindsym\|bindcode\|exec ' adapters/sway/colors adapters/sway/bar adapters/sway/bar-colors; then
-  bad "sway adapter contains binds or exec"
+echo "=== sway / mako / swaylock / swaynag ==="
+if grep -Eq 'bindsym|bindcode|exec |^bar' adapters/sway/colors; then
+  bad "sway adapter contains binds, exec, or a bar"
 else
   ok "sway adapter is colors only"
 fi
-grep -q 'client.focused' adapters/sway/colors && ok "sway client.focused present"
-grep -q 'binding_mode' adapters/sway/bar-colors && ok "swaybar binding_mode is AMBER"
+check "sway client.focused is CYAN" grep -Eq '^client\.focused +#00d4c8' adapters/sway/colors
+palette_only adapters/sway/colors '#'
+palette_only adapters/mako/config '#'
+palette_only adapters/swaylock/config '#'
+palette_only adapters/swaynag/config '='
 if grep -q 'font=' adapters/mako/config adapters/swaylock/config adapters/swaynag/config; then
   bad "mako/swaylock/swaynag adapter sets font"
 else
   ok "mako/swaylock/swaynag are colors only"
 fi
-grep -q 'urgency=critical' adapters/mako/config && ok "mako critical urgency present"
-grep -q 'ring-color=#00d4c8' adapters/swaylock/config && ok "swaylock ring is CYAN"
-grep -q 'border=00d4c8' adapters/swaynag/config && ok "swaynag border is CYAN"
+check "mako critical urgency present" grep -q '^\[urgency=critical\]$' adapters/mako/config
+check "swaylock ring is CYAN" grep -q '^ring-color=#00d4c8$' adapters/swaylock/config
+# The types "error" (the default) and "warning" (sway's exit question) carry
+# their own colours, which win over the general part of the file.
+for t in error:e05050 warning:ffb020; do
+  if awk -v t="[${t%%:*}]" -v b="border=${t#*:}" '
+       /^\[/ { on = ($0 == t) }
+       on && /=/ { split($0, kv, "="); k[kv[1]] = 1; if ($0 == b) hit = 1 }
+       END { exit !(hit && k["background"] && k["text"] && k["border-bottom"] && k["button-background"] && k["button-text"] && k["details-background"]) }
+     ' adapters/swaynag/config; then
+    ok "swaynag [${t%%:*}] sets every colour, border #${t#*:}"
+  else
+    bad "swaynag [${t%%:*}] is missing a colour (swaynag then shows its own)"
+  fi
+done
+# sway takes a line that ends in } as the end of a block, so a one-line
+# "bar { swaybar_command waybar }" makes it reject the whole config.
+oneline=$(grep -nE 'bar \{ *[a-z_]+ .*\}' README.md install.sh adapters/sway/* dotfiles/waybar/README.md || true)
+if [ -z "$oneline" ]; then ok "no one-line sway bar block in the instructions"; else bad "one-line sway bar block (sway rejects it): $oneline"; fi
 if command -v sway >/dev/null 2>&1; then
-  printf 'SKIP  sway --validate needs a full session config\n'
+  mkdir -p "$tmp/run"
+  chmod 700 "$tmp/run"
+  printf 'set $term kitty\nbindsym Mod4+Return exec $term\ninclude %s/adapters/sway/colors\nbar {\n    swaybar_command waybar\n}\n' "$ROOT" > "$tmp/sway.conf"
+  if swayout=$(env -u WAYLAND_DISPLAY -u DISPLAY -u SWAYSOCK XDG_RUNTIME_DIR="$tmp/run" \
+      WLR_BACKENDS=headless WLR_RENDERER=pixman sway --validate -c "$tmp/sway.conf" 2>&1); then
+    ok "sway --validate accepts the colors and the Waybar block"
+  else
+    bad "sway --validate: $swayout"
+  fi
 else
   printf 'SKIP  sway not installed\n'
-fi
-if command -v mako >/dev/null 2>&1; then
-  ok "mako binary present"
-else
-  printf 'SKIP  mako not installed (config is static)\n'
 fi
 
 echo
@@ -808,29 +883,95 @@ fi
 need_hex "$HL" 0x0a0e14 0x00d4c8 0xe05050 && ok "hikaru-lock waylock colors"
 
 echo
-echo "=== dotfiles ==="
-# Install with --dotfiles into a throwaway HOME, then load each config there.
-dothome=$(mktemp -d "${TMPDIR:-/tmp}/retrocrt-verify.XXXXXX")
-trap 'rm -rf "$dothome"' EXIT
-if env -u XDG_CONFIG_HOME HOME="$dothome" sh "$ROOT/install.sh" --dotfiles >/dev/null 2>&1; then
-  ok "install.sh --dotfiles (scratch HOME)"
-else
-  bad "install.sh --dotfiles failed"
-fi
-case $(sh "$ROOT/install.sh" --packages) in
-  *'git clone'*) ok "install.sh --packages prints commands" ;;
-  *) bad "install.sh --packages printed no commands" ;;
-esac
-
-if command -v vim >/dev/null 2>&1; then
-  if HOME="$dothome" vim --not-a-term -n -es -u "$dothome/.vimrc" \
-       -c 'if get(g:, "colors_name", "") !=# "retrocrt" || !isdirectory(expand("~/.vim/undo")) | cquit | endif' \
-       -c 'qa!' >/dev/null 2>&1; then
-    ok "vimrc loads with colorscheme retrocrt and creates ~/.vim/undo"
+echo "=== install.sh ==="
+# inst HOME [args...]: run install.sh in a throwaway HOME, output in $tmp/inst.out
+inst() {
+  i_home=$1
+  shift
+  mkdir -p "$i_home"
+  env -u XDG_CONFIG_HOME HOME="$i_home" sh "$ROOT/install.sh" "$@" > "$tmp/inst.out" 2>&1
+}
+for sys in void freebsd; do
+  if RETROCRT_SYSTEM=$sys inst "$tmp/$sys" --dotfiles; then
+    ok "install.sh --dotfiles ($sys, scratch HOME)"
   else
-    bad "vimrc failed to load"
+    bad "install.sh --dotfiles ($sys): $(tail -n 2 "$tmp/inst.out")"
   fi
-  # Console vim (no +clipboard) under Sway: unnamed yanks go to wl-copy.
+done
+if [ -e "$tmp/freebsd/.config/waybar/config.jsonc" ] && [ ! -e "$tmp/void/.config/waybar" ]; then
+  ok "install.sh puts Waybar on FreeBSD only"
+else
+  bad "install.sh: Waybar must be installed on FreeBSD only"
+fi
+# Every link resolves (a renamed file in the repository would leave it dangling).
+dangling=$(find "$tmp/void" "$tmp/freebsd" -type l ! -exec test -e {} \; -print)
+if [ -z "$dangling" ]; then ok "install.sh leaves no dangling link"; else bad "dangling links: $dangling"; fi
+
+mkdir -p "$tmp/copy/.config/mako"
+echo mine > "$tmp/copy/.config/mako/config"
+inst "$tmp/copy" --link && inst "$tmp/copy" --copy && inst "$tmp/copy" --copy && rc=0 || rc=$?
+if [ "$rc" -ne 0 ]; then
+  bad "install.sh --link, then --copy: $(tail -n 2 "$tmp/inst.out")"
+elif [ -n "$(find "$tmp/copy" -type l)" ] || ! cmp -s "$tmp/copy/.config/kitty/themes/retrocrt.conf" "$KT"; then
+  bad "install.sh --copy after --link leaves links or wrong content"
+else
+  ok "install.sh --copy after --link copies the files"
+fi
+baks=$(find "$tmp/copy" -name '*.bak.*')
+if [ "$(cat $baks)" = mine ]; then
+  ok "install.sh backs up your file once, unchanged copies never"
+else
+  bad "install.sh backups unexpected: $baks"
+fi
+
+mkdir -p "$tmp/dry"
+inst "$tmp/dry" --dry-run --dotfiles || bad "install.sh --dry-run failed"
+if [ -z "$(ls -A "$tmp/dry")" ] && ! grep -q '^backed up' "$tmp/inst.out"; then ok "install.sh --dry-run changes nothing"; else bad "install.sh --dry-run changed the HOME"; fi
+if grep -qi ghostty "$tmp/inst.out" && ! command -v ghostty >/dev/null 2>&1; then
+  grep -v '^DRY:' "$tmp/inst.out" | grep -qi ghostty && bad "install.sh shows the Ghostty hint without Ghostty" || ok "install.sh: Ghostty hint only with Ghostty"
+fi
+
+mkdir -p "$tmp/xdg"
+if HOME="$tmp/xdg" XDG_CONFIG_HOME="$tmp/xdg/cfg" sh "$ROOT/install.sh" >/dev/null 2>&1 &&
+   [ -e "$tmp/xdg/cfg/kitty/themes/retrocrt.conf" ] && [ -e "$tmp/xdg/.config/retrocrt/adapters/tmux/battery" ]; then
+  ok "install.sh follows XDG_CONFIG_HOME; ~/.config/retrocrt stays put"
+else
+  bad "install.sh with XDG_CONFIG_HOME: programs or ~/.config/retrocrt in the wrong place"
+fi
+
+pk_void=$(RETROCRT_SYSTEM=void sh "$ROOT/install.sh" --packages)
+pk_bsd=$(RETROCRT_SYSTEM=freebsd sh "$ROOT/install.sh" --packages)
+pk_ok=1
+for w in 'xbps-install -S' elogind dbus '/var/service/' 'git clone' 'dbus-run-session sway'; do
+  case $pk_void in *"$w"*) ;; *) bad "--packages for Void lacks: $w"; pk_ok=0 ;; esac
+done
+for w in 'pkg install' seatd dbus 'pw groupmod video' waybar 'git clone' 'dbus-run-session sway'; do
+  case $pk_bsd in *"$w"*) ;; *) bad "--packages for FreeBSD lacks: $w"; pk_ok=0 ;; esac
+done
+case $pk_void in *'pkg install'*|*waybar*) bad "--packages for Void lists FreeBSD packages"; pk_ok=0 ;; esac
+case $pk_bsd in *xbps*|*elogind*) bad "--packages for FreeBSD lists Void packages"; pk_ok=0 ;; esac
+[ "$pk_ok" -eq 1 ] && ok "install.sh --packages: Void and FreeBSD lists"
+if RETROCRT_SYSTEM=nonsense sh "$ROOT/install.sh" --packages >/dev/null 2>&1; then
+  bad "install.sh accepts an unknown RETROCRT_SYSTEM"
+else
+  ok "install.sh rejects an unknown RETROCRT_SYSTEM"
+fi
+
+echo
+echo "=== dotfiles ==="
+# Load each config from the HOME that install.sh --dotfiles filled above.
+dothome=$tmp/void
+if command -v vim >/dev/null 2>&1; then
+  : > "$tmp/vimrc.log"
+  RETROCRT_LOG="$tmp/vimrc.log" HOME="$dothome" vim --not-a-term -n -u "$dothome/.vimrc" \
+    -S "$ROOT/testdata/verify-vimrc.vim" </dev/null >/dev/null 2>&1 && rc=0 || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    ok "vimrc: colorscheme, ~/.vim/undo, status line, mode colors as the theme"
+  else
+    bad "vimrc failed (testdata/verify-vimrc.vim, exit $rc) $(cat "$tmp/vimrc.log")"
+  fi
+  # vim without +clipboard (the package on both systems) under Sway: unnamed
+  # yanks go to wl-copy.
   if vim --version | grep -q -- '-clipboard'; then
     mkdir -p "$dothome/bin"
     printf '#!/bin/sh\ncat > "%s/wl-copy.out"\n' "$dothome" > "$dothome/bin/wl-copy"
@@ -852,38 +993,32 @@ if command -v nvim >/dev/null 2>&1; then
   # oil.nvim is a hand-installed pack; its absence is a notice, not a failure.
   # Unset, not empty: Neovim takes an empty XDG_CONFIG_HOME as a relative path.
   nvimout=$(env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME \
-    HOME="$dothome" nvim --headless \
-      -c 'if get(g:, "colors_name", "") !=# "retrocrt" | cquit 1 | endif' \
-      -c 'qa!' 2>&1) && rc=0 || rc=$?
-  nvimout=$(printf '%s\n' "$nvimout" | grep -v 'oil.nvim' | grep -v '^[[:space:]]*$' || true)
+    HOME="$dothome" nvim --headless -c "luafile $ROOT/testdata/verify-ui.lua" 2>&1) && rc=0 || rc=$?
+  nvimout=$(printf '%s\n' "$nvimout" | tr -d '\r' | grep -v 'oil\.nvim' | grep -v 'verify_cmd' | grep -v '^[[:space:]]*$' || true)
   if [ "$rc" -eq 0 ] && [ -z "$nvimout" ]; then
-    ok "nvim init.lua + lua/config + lua/plugins load with colorscheme retrocrt"
+    ok "nvim config: colorscheme, status line, mode colors as the theme"
   else
-    bad "nvim config failed (exit $rc) ${nvimout}"
+    bad "nvim config failed (testdata/verify-ui.lua, exit $rc) ${nvimout}"
   fi
 else
   printf 'SKIP  nvim not installed\n'
 fi
 
 if command -v zsh >/dev/null 2>&1; then
-  if zsh -n "$ROOT/dotfiles/zsh/zshrc"; then
-    ok "zshrc parses (zsh -n)"
-  else
-    bad "zshrc has a syntax error"
-  fi
-  if grep -Eiq 'p10k|powerlevel' "$ROOT/dotfiles/zsh/zshrc"; then
-    bad "zshrc still loads Powerlevel10k"
-  else
-    ok "zshrc has no Powerlevel10k"
-  fi
-  # The prompt comes from `starship init zsh`, last; a fake starship shows it is called.
-  mkdir -p "$dothome/fakebin"
-  printf '#!/bin/sh\n[ "$1 $2" = "init zsh" ] && echo "PROMPT=starship-init-ran"\n' > "$dothome/fakebin/starship"
-  chmod +x "$dothome/fakebin/starship"
-  zout=$(HOME="$dothome" ZDOTDIR="$dothome" PATH="$dothome/fakebin:$PATH" zsh -i -c 'print -r -- "$PROMPT"' 2>/dev/null || true)
-  case $zout in
+  check "zshrc parses (zsh -n)" zsh -n "$ROOT/dotfiles/zsh/zshrc"
+  # zsh by its full path (on FreeBSD it is not in /usr/bin) and a PATH with
+  # nothing in it but a fake starship, so an installed one does not count.
+  # -d: without the system's zshrc, which could change PATH.
+  zsh_bin=$(command -v zsh)
+  mkdir -p "$tmp/fakebin" "$tmp/emptybin"
+  printf '#!/bin/sh\n[ "$1 $2" = "init zsh" ] && echo "PROMPT=starship-init-ran"\n' > "$tmp/fakebin/starship"
+  chmod +x "$tmp/fakebin/starship"
+  zrun() { # bin-dir command
+    env -i HOME="$dothome" ZDOTDIR="$dothome" TERM=xterm-256color PATH="$1" "$zsh_bin" -d -i -c "$2" 2>&1 || true
+  }
+  case $(zrun "$tmp/fakebin" 'print -r -- "$PROMPT"') in
     *starship-init-ran*) ok "zshrc runs starship init zsh" ;;
-    *) bad "zshrc did not run starship init: ${zout}" ;;
+    *) bad "zshrc did not run starship init: $(zrun "$tmp/fakebin" 'print -r -- "$PROMPT"')" ;;
   esac
   # Starship init must come after the vi-mode widget so it wraps it.
   if awk '/zle -N zle-keymap-select/ { w = NR } /starship init zsh/ { s = NR } END { exit !(w && s && s > w) }' "$ROOT/dotfiles/zsh/zshrc"; then
@@ -891,16 +1026,22 @@ if command -v zsh >/dev/null 2>&1; then
   else
     bad "zshrc: starship init must follow the zle-keymap-select widget"
   fi
-  rm -f "$dothome/fakebin/starship"
-  zout=$(HOME="$dothome" ZDOTDIR="$dothome" PATH="/usr/bin:/bin" zsh -i -c 'print -r -- "$PROMPT"' 2>&1 || true)
+  zout=$(zrun "$tmp/emptybin" 'print -r -- "$PROMPT"')
   case $zout in
     *'brak starship'*'❯'*) ok "zshrc without starship: message and a plain prompt" ;;
     *) bad "zshrc without starship: ${zout}" ;;
   esac
+  zout=$(zrun "$tmp/fakebin" 'print -r -- "$ZSH_HIGHLIGHT_STYLES[path] $ZSH_HIGHLIGHT_STYLES[reserved-word] $path[-1]"' | tail -n 1)
+  if [ "$zout" = "fg=$CYAN fg=$CYAN $dothome/.local/bin" ]; then
+    ok "zshrc takes its colors from the adapter; ~/.local/bin is in PATH"
+  else
+    bad "zshrc colors or PATH: ${zout}"
+  fi
 else
   printf 'SKIP  zsh not installed\n'
 fi
 
+finished=1
 echo
 if [ "$fail" -ne 0 ]; then
   echo "verify: FAILED"

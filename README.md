@@ -4,7 +4,7 @@ Universal visual system for this workstation.
 
 Not a product theme pack. Not Warehouse OS / WOS. One palette, semantic roles, small adapters.
 
-Default systems: **Arch Linux** and **FreeBSD**. Main WM: **Sway**. Main terminal: **Kitty**, on every device.
+Systems: **Void Linux** (the laptop) and **FreeBSD** (the PC, Forteca). WM: **Sway**. Terminal: **Kitty**. Nothing else is supported.
 
 ```text
                     retrocrt
@@ -23,56 +23,60 @@ Default systems: **Arch Linux** and **FreeBSD**. Main WM: **Sway**. Main termina
                        │
                       zsh
                        │
-                  Starship           (prompt; replaces Powerlevel10k)
+                  Starship              (prompt)
                        │
                      Sway               (HikaruWM: optional)
                        │
-          mako · swaybar (Arch) · Waybar Blackwall (FreeBSD) · swaylock · swaynag
+       mako · swaylock · swaynag · Waybar Blackwall (FreeBSD only)
 ```
 
 ## SYSTEMS
 
-Both default systems run the same adapters and dotfiles. Only these differ:
+Both systems run the same adapters and dotfiles, and ship nearly the same versions (sway 1.12, tmux 3.8, Neovim 0.13, foot 1.29, Yazi 26.9, Starship 1.28). Only these differ:
 
-| | Arch Linux | FreeBSD |
+| | Void Linux | FreeBSD |
 | --- | --- | --- |
-| packages | `pacman` | `pkg` |
+| machine | laptop | PC |
+| bar | none: tmux shows battery, time, and date | Waybar, Projekt Blackwall (`dotfiles/waybar`; see WAYBAR) |
+| packages | `xbps-install` (glibc or musl) | `pkg` |
+| services | runit: `ln -s /etc/sv/<name> /var/service/` | rc: `sysrc <name>_enable=YES`, `service <name> start` |
 | Sway default config to copy | `/etc/sway/config` | `/usr/local/etc/sway/config` |
-| seat for Sway | logind (systemd) | `seatd` service + user in `video` group |
-| `XDG_RUNTIME_DIR` | set by logind | set automatically since FreeBSD 14.1 |
-| GPU | kernel driver | `drm-kmod` + `kld_list` (`i915kms`, `amdgpu`, `radeonkms`) |
-| Kitty (main terminal) | `kitty` | `kitty` (port built with Wayland, runs natively under Sway) |
-| bar | swaybar (`adapters/sway/bar`) | Waybar, Projekt Blackwall (`dotfiles/waybar`; see WAYBAR) |
-| battery (tmux) | `/sys/class/power_supply/`: a type Battery that is not scope Device (mouse, gamepad) | `sysctl hw.acpi.battery.*`; a PC without an ACPI battery has no such node |
-| tmux | 3.4 or newer; since 3.7 the prompt needs `fill`, which `retrocrt.conf` sets | same (ports: 3.8) |
-| Vim system clipboard | `+clipboard` in `vim --version` (`gvim` has it): native; otherwise the `wl-copy` fallback | console `vim` has no `+clipboard`: `wl-copy` fallback; `vim-gtk3` has it |
+| seat for Sway | `elogind` with `dbus`; `acpid` off, both handle the lid | `seatd` service + user in the `video` group |
+| `XDG_RUNTIME_DIR` | set by elogind at login | set automatically since FreeBSD 14.1 |
+| lock before sleep | `swayidle … before-sleep 'swaylock -f'` (elogind) | not available: swayidle is built without logind |
+| GPU | `mesa-dri` | `drm-kmod` + `kld_list` (`i915kms`, `amdgpu`, `radeonkms`) |
+| icons | built into Kitty; `nerd-fonts-symbols-ttf` for foot | `nerd-fonts-jetbrainsmono` |
+| battery (tmux) | `/sys/class/power_supply/`: every type Battery that is not scope Device (mouse, gamepad); two batteries are one percentage | `sysctl hw.acpi.battery.*`; a PC without an ACPI battery has no such node |
+| Vim system clipboard | `vim` has no `+clipboard`: the `wl-copy` fallback; `vim-x11` and `gvim` have it | console `vim`: the same fallback; `vim-gtk3` has it |
 
 ```sh
-./install.sh --packages      # prints pacman or pkg + git clone lines for this system
+./install.sh --packages      # prints package, service, and git clone lines for this system
 ```
 
-It prints, it does not run. Packages: sway, swaylock, swayidle, swaybg, mako, kitty, foot, wl-clipboard, tmux, zsh, starship, git, fzf, vim, neovim, yazi, a JetBrainsMono Nerd Font; on FreeBSD also seatd, drm-kmod, waybar, and sudo (Oh My Zsh's `sudo` plugin). Oh My Zsh, zsh-autosuggestions, zsh-syntax-highlighting, and oil.nvim come from `git clone` on both systems; Starship is a package on both (`starship`, 1.27 in FreeBSD ports).
+It prints, it does not run. Oh My Zsh, zsh-autosuggestions, zsh-syntax-highlighting, and oil.nvim come from `git clone` on both systems.
+
+Start Sway from a console login with `dbus-run-session sway`: mako receives notifications over the session bus, and neither system starts one for you.
 
 FreeBSD steps, from the Handbook's Wayland chapter: `sysrc seatd_enable=YES`, `service seatd start`, `pw groupmod video -m <user>`. For the Waybar temperature: `sysrc kld_list+=coretemp` (Intel) or `amdtemp` (AMD).
 
 ### Laptop or PC
 
-The battery is the only thing that differs between a laptop and a PC. tmux (both `retrocrt.conf` and `power.conf`) reads one option, in `~/.tmux.conf`, before or after the `source-file` lines:
+tmux (both `retrocrt.conf` and `power.conf`) reads one option, in `~/.tmux.conf`, before or after the `source-file` lines:
 
 | `@retrocrt_battery` | Machine | tmux |
 | --- | --- | --- |
 | `auto` (default) | any | battery shown only if the machine has one |
-| `on` | laptop (e.g. Arch) | always shown; `BAT --` in DIM if none is found |
-| `off` | PC (e.g. FreeBSD desktop) | never shown, the script is never run |
+| `on` | laptop (Void) | always shown; `BAT --` in DIM if none is found |
+| `off` | PC (FreeBSD) | never shown, the script is never run |
 
 ```tmux
 set -g @retrocrt_battery on    # laptop
 set -g @retrocrt_battery off   # PC
 ```
 
-`auto` already does the right thing on both; `on` / `off` pin it. `./install.sh` says which one this machine looks like. The zsh prompt (Starship) shows no battery.
+`auto` already does the right thing on both; `on` / `off` pin it. `./install.sh` says which one this machine looks like. The battery is only in tmux: the zsh prompt (Starship) does not show it, and on the laptop there is no bar.
 
-Sway: copy the default config, change its terminal line to `set $term kitty` (the default is `foot`), then `include` the retrocrt colors (see INSTALL).
+Sway: copy the default config, change its terminal line to `set $term kitty` (the default is `foot`), `include` the retrocrt colors, and delete (Void) or replace (FreeBSD) its `bar` block (see INSTALL).
 
 ## NAME
 
@@ -148,8 +152,9 @@ Bright ANSI (same hues, mixed ~20% toward white):
 | --- | --- |
 | NORMAL | CYAN |
 | INSERT | AMBER |
-| VISUAL | MAGENTA |
+| VISUAL, SELECT | MAGENTA |
 | REPLACE | RED (destructive edit) |
+| command line, terminal input, prompts | AMBER (input, like INSERT) |
 
 Applied where a mode indicator exists (Vim/Neovim statusline, Yazi mode, Starship prompt character, tmux). Not forced onto applications without that concept.
 
@@ -168,7 +173,7 @@ tmux mapping:
 | battery critical | RED |
 | date | BLUE |
 
-tmux power mapping (optional `adapters/tmux/power.conf`, see TMUX POWER):
+tmux power mapping (`adapters/tmux/power.conf`, the default look; see TMUX POWER):
 
 | tmux power | Role |
 | --- | --- |
@@ -179,12 +184,12 @@ tmux power mapping (optional `adapters/tmux/power.conf`, see TMUX POWER):
 | current window | mode color (focus shows the mode) |
 | segments B, Y | VISUAL_BG (raised) |
 | segments C, D, W, X; inactive windows | BACKGROUND_ALT |
-| bar | BACKGROUND (as the swaybar) |
+| bar | BACKGROUND |
 | segment Z (date) | BLUE |
 | inactive window text | DIM |
 | last window | CYAN text |
 | activity / silence | AMBER text |
-| bell | RED on DIFF_DELETE_BG (as the swaybar urgent workspace) |
+| bell | RED on DIFF_DELETE_BG (as an urgent Sway window) |
 | battery (segment C) | GREEN / AMBER / RED |
 
 Kitty mapping:
@@ -195,7 +200,7 @@ Kitty mapping:
 | selection | VISUAL_BG |
 | active tab | BACKGROUND on CYAN |
 | inactive tab | DIM on BACKGROUND_ALT |
-| tab bar | BACKGROUND (as the swaybar) |
+| tab bar | BACKGROUND (as tmux power) |
 | active / inactive / bell border | CYAN / DIM / RED |
 | visual bell | DIFF_DELETE_BG |
 | URL | BLUE (as Underlined in Neovim) |
@@ -207,16 +212,18 @@ Sway mapping:
 
 | Sway | Role |
 | --- | --- |
-| focused window / workspace | NORMAL / CYAN |
-| binding mode | INSERT / AMBER |
-| urgent | RED |
-| unfocused | DIM |
+| focused window | NORMAL / CYAN |
+| urgent | RED on DIFF_DELETE_BG |
+| focused, on an unfocused output | DIM border |
+| unfocused | BACKGROUND_ALT border, DIM text |
 | mako normal | CYAN border |
 | mako critical | RED |
 | swaylock idle/typing ring | CYAN |
 | swaylock verifying / caps | AMBER |
 | swaylock wrong | RED |
 | swaylock cleared | GREEN |
+| swaynag error (config errors, default type) | RED border on DIFF_DELETE_BG |
+| swaynag warning (exit question) | AMBER border on DIFF_CHANGE_BG |
 
 HikaruWM mapping:
 
@@ -239,18 +246,17 @@ HikaruWM mapping:
 | Neovim | `adapters/nvim/` | IDE theme + oil.nvim + diagnostics |
 | oil.nvim | groups in the Neovim adapter | in-editor explorer |
 | Yazi | `adapters/yazi/theme.toml` | terminal file manager |
-| Kitty | `adapters/kitty/retrocrt.conf` | main terminal on every device: ANSI, cursor, selection, tabs, borders |
+| Kitty | `adapters/kitty/retrocrt.conf` | main terminal: ANSI, cursor, selection, tabs, borders |
 | Ghostty (optional) | `adapters/ghostty/retrocrt` | terminal ANSI/theme |
 | foot | `adapters/foot/retrocrt` | fallback terminal (sway's default `$term`; `include=` file) |
 | tmux | `adapters/tmux/retrocrt.conf` | status, panes, copy-mode, battery left, date right |
 | tmux power | `adapters/tmux/power.conf` | powerline status line (default look): mode pill, sections, battery left, date right |
-| zsh | `adapters/zsh/retrocrt.zsh` | syntax and suggestion colors (+ an optional p10k overlay) |
+| zsh | `adapters/zsh/retrocrt.zsh` | syntax and suggestion colors |
 | Starship | `adapters/starship/retrocrt.toml` | zsh prompt: powerline like tmux power, vi-mode character (see STARSHIP) |
 | Sway | `adapters/sway/colors` | focused/unfocused/urgent window chrome |
-| swaybar | `adapters/sway/bar-colors` | workspaces + binding mode (Arch) |
 | mako | `adapters/mako/config` | notifications |
 | swaylock | `adapters/swaylock/config` | lock screen |
-| swaynag | `adapters/swaynag/config` | nagbar |
+| swaynag | `adapters/swaynag/config` | nagbar: general, `[error]`, `[warning]` |
 | HikaruWM (optional) | `adapters/hikaru/hikaru.conf.fragment` | `color-*` window border keys |
 | waylock (Hikaru) | `adapters/hikaru/hikaru-lock.args` | lock screen flags |
 
@@ -271,10 +277,11 @@ Personal configs that use the adapters. Installed only with `./install.sh --dotf
 
 Portable on both systems:
 
-- vimrc creates `~/.vim/undo` (Vim does not). Without `+clipboard`, unnamed yanks go to `wl-copy` under Sway; paste with Ctrl+Shift+V in Kitty.
+- vimrc creates `~/.vim/undo` (Vim does not). Without `+clipboard`, unnamed yanks go to `wl-copy` under Sway; paste with Ctrl+Shift+V in Kitty. `ttimeoutlen=50`, as in Neovim: otherwise the mode pill lags a second behind Esc.
+- The Vim and Neovim status lines show the same labels, in the color the theme gives each mode (`verify.sh` compares them).
 - Neovim `clipboard=unnamedplus` uses `wl-copy`/`wl-paste` (`wl-clipboard`).
 - zshrc draws the prompt with Starship (`eval "$(starship init zsh)"`, last, after the vi-mode cursor widget so Starship wraps it). Without `starship` it prints what to install and falls back to a plain `~/path ❯` prompt. The battery is in the tmux bar, not in the prompt.
-- zshrc says what to clone when Oh My Zsh is missing; `PATH` uses `$HOME/.local/bin`.
+- zshrc takes its syntax and suggestion colors from `adapters/zsh/retrocrt.zsh`. It says what to do when Oh My Zsh or the colors are missing. `~/.local/bin` is added to `PATH` once, also in nested shells.
 
 ## TMUX POWER
 
@@ -327,7 +334,7 @@ Notes:
 - A key table entered from the command line (`tmux switch-client -T name`) shows at the next redraw; from a key binding (`bind -n M-r switch-client -T resize`) it shows at once.
 - TPM plugins that rewrite tokens such as `#{battery_percentage}` inside `status-left`/`status-right` do not see the tokens in the sections. Put the plugin's `#(script)` in the section instead.
 - After `tmux source ~/.tmux.conf`, a section removed from your config keeps its last value until the server restarts (`set -o` keeps set values). Set it to `''` to hide it.
-- A client that tmux does not see as UTF-8 gets flat blocks and `|` instead of `_` for every glyph. tmux decides from `LC_ALL` / `LC_CTYPE` / `LANG`, not from the terminal; `retrocrt.conf` also declares Kitty as UTF-8 (`terminal-features xterm-kitty:utf8`, read by tmux 3.8+).
+- A client that tmux does not see as UTF-8 gets flat blocks and `|` instead of `_` for every glyph. tmux decides from `LC_ALL` / `LC_CTYPE` / `LANG`, not from the terminal; `retrocrt.conf` also declares Kitty as UTF-8 (`terminal-features xterm-kitty:utf8`, read by tmux 3.8+, which both systems ship).
 
 Flat bar instead of the powerline one? Check in tmux:
 
@@ -339,12 +346,12 @@ tmux display -p 'utf8=#{client_utf8} term=#{client_termname} tmux=#{version}'
 | You see | Cause | Fix |
 | --- | --- | --- |
 | `flat` | `power.conf` is not sourced | add its `source-file` line after `retrocrt.conf`, then `tmux source ~/.tmux.conf` |
-| `power`, `utf8=0` | tmux sees no UTF-8 | tmux 3.8+ in Kitty: detach and attach again (features apply on attach); older tmux: a UTF-8 `LANG` (Arch `/etc/locale.conf`) or `tmux -u` |
-| `power`, `utf8=1`, boxes instead of arrows | no font has U+E0B0 | install the Nerd Font from `./install.sh --packages` |
+| `power`, `utf8=0` | tmux sees no UTF-8 | in Kitty: detach and attach again (features apply on attach); elsewhere: a UTF-8 `LANG` (Void: `/etc/locale.conf`) or `tmux -u` |
+| `power`, `utf8=1`, boxes instead of arrows | no font has U+E0B0 (Kitty has it built in) | install the font package from `./install.sh --packages` |
 
 ## WAYBAR
 
-FreeBSD only (Forteca, FreeBSD 15, sway); Arch keeps swaybar. The bar is the everyday bar and the status display of Projekt Blackwall. Everything is a dotfile under `dotfiles/waybar/`, installed by `./install.sh --dotfiles` on FreeBSD (`RETROCRT_SYSTEM=freebsd` forces it elsewhere). The full guide (commands, file by file, test plan, checklist) is `dotfiles/waybar/README.md`.
+FreeBSD only (Forteca, FreeBSD 15, sway); the Void laptop runs Sway without a bar. It is the everyday bar and the status display of Projekt Blackwall. Everything is a dotfile under `dotfiles/waybar/`, installed by `./install.sh --dotfiles` on FreeBSD (`RETROCRT_SYSTEM=freebsd` forces it elsewhere). The full guide (commands, file by file, test plan, checklist) is `dotfiles/waybar/README.md`.
 
 ```text
 [ICE ZIELONY][BW][1 2 3][resize]        12:05        [em0 · wg][VPN --][ZFS][CPU 4%][MEM 31%][TMP 45°C][VOL 75%][pl][idle]
@@ -352,7 +359,7 @@ FreeBSD only (Forteca, FreeBSD 15, sway); Arch keeps swaybar. The bar is the eve
 
 | Path | What |
 | --- | --- |
-| `config.jsonc` | bar, module order, `include` of the files below (Waybar 0.15.0 from ports: `include` since 0.9.8, `menu` since 0.10.4) |
+| `config.jsonc` | bar, module order, `include` of the files below (Waybar 0.16 from ports: `include` since 0.9.8, `menu` since 0.10.4) |
 | `icons.jsonc` | Nerd Font formats, included first; installed only when `fc-list` finds a Nerd Font, else text labels |
 | `modules/{ice,sway,net,system}.jsonc` | module settings |
 | `menus/{ice,blackwall}.xml` | right-click menus (GtkBuilder): ICE only raises protection; Blackwall: Slide |
@@ -371,11 +378,19 @@ FreeBSD only (Forteca, FreeBSD 15, sway); Arch keeps swaybar. The bar is the eve
 | `custom/temp` | `sysctl dev.cpu.0.temperature` (`coretemp`/`amdtemp` in `kld_list`) or `hw.acpi.thermal` | Waybar's own `temperature` stops the bar when neither exists |
 | `cpu`, `memory`, `clock`, `sway/*`, `idle_inhibitor` | built in (BSD code, sway IPC) | clock tooltip: UTC and ISO date |
 
-Sway starts it with `bar { swaybar_command waybar }`; `pkill -USR2 -x waybar` reloads config and style without logging out.
+Sway starts it. Keep the block on three lines: sway takes a line that ends in `}` as the end of a block and rejects a one-line version together with the whole config.
+
+```text
+bar {
+    swaybar_command waybar
+}
+```
+
+`pkill -USR2 -x waybar` reloads config and style without logging out.
 
 ## STARSHIP
 
-`adapters/starship/retrocrt.toml` is the zsh prompt on both systems, installed as `~/.config/starship.toml`. It replaces Powerlevel10k; Oh My Zsh stays for its plugins with `ZSH_THEME=""`. The layout follows tmux power: blocks with arrows on the first line, the command on the second.
+`adapters/starship/retrocrt.toml` is the zsh prompt on both systems, installed as `~/.config/starship.toml`. Oh My Zsh is only there for its plugins (`ZSH_THEME=""`). The layout follows tmux power: blocks with arrows on the first line, the command on the second.
 
 ```text
 [ OS user@host ]> ~/path >  > git main !1 +1 >          < py 3.13 < 4s < x 127
@@ -384,7 +399,7 @@ Sway starts it with `bar { swaybar_command waybar }`; `pkill -USR2 -x waybar` re
 
 | Block | Role | Shown |
 | --- | --- | --- |
-| pill: OS icon (FreeBSD, Arch) | BACKGROUND on CYAN | always |
+| pill: OS icon (Void, FreeBSD) | BACKGROUND on CYAN | always |
 | `user@host` in the pill | BACKGROUND on CYAN; root on RED | over SSH, or as root |
 | directory | FOREGROUND on VISUAL_BG (read-only lock AMBER) | always; 3 levels, cut at the repo root |
 | git | branch CYAN, changes AMBER, staged GREEN, deleted and conflicts RED, rebase/merge state AMBER, on BACKGROUND_ALT | in a repository |
@@ -393,7 +408,7 @@ Sway starts it with `bar { swaybar_command waybar }`; `pkill -USR2 -x waybar` re
 | exit code | BACKGROUND on RED, with the signal name (`130 INT`) | after a failed command |
 | character `❯` / `❮` | INSERT AMBER, NORMAL CYAN, error RED | always |
 
-A block with nothing to show disappears with its arrows (Starship conditional groups). zsh reports only insert and command mode to Starship, so VISUAL and REPLACE colors apply in fish only. Glyphs are written as TOML `\u` escapes; the file is ASCII. The OS icon is set for FreeBSD and Arch; another OS shows Starship's default symbol.
+A block with nothing to show disappears with its arrows (Starship conditional groups). zsh reports only insert and command mode to Starship, so VISUAL and REPLACE colors apply in fish only. Glyphs are written as TOML `\u` escapes; the file is ASCII. The OS icon is set for Void and FreeBSD.
 
 ## RULES
 
@@ -409,13 +424,15 @@ Do not download a random marketplace theme.
 
 If the application cannot use the full palette, map the closest roles and note the gap.
 
-Known deviation: foot, like Ghostty, has a single background; `BACKGROUND_ALT` is unused and selection uses `VISUAL_BG`. The file uses `[colors]` (deprecated alias of `[colors-dark]` in foot >= 1.24) so older foot loads it too.
+Known deviation: foot, like Ghostty, has a single background; `BACKGROUND_ALT` is unused and selection uses `VISUAL_BG`. The section is `[colors-dark]`: foot 1.28 removed the old `[colors]` and ignores a theme that still uses it.
+
+Known deviation: swaynag merges its own type colors over the general part of its config, so the adapter repeats every color in `[error]` and `[warning]`.
 
 Known deviation: Ghostty (optional) has a single background. `BACKGROUND_ALT` is not assigned to an ANSI slot. Selection uses `VISUAL_BG`.
 
 Known deviation: Hikaru has one `color-urgent` key for both urgent views and non-NORMAL modes (resize), so it is AMBER, not RED as in Sway. Hikaru draws no bar or titlebar and `color-*` accepts only `#rrggbb`. A personal `~/.config/mako/config` replaces Hikaru's shipped mako layout entirely; the retrocrt mako adapter is colors only, so re-add font/size/anchor keys if needed. waylock has no config file, so its flags live in `hikaru-lock`; the adapter documents them but `install.sh` does not edit that script.
 
-Known deviation: tmux power uses `VISUAL_BG` as the raised segment surface (B, Y) as well as for copy-mode selection; the palette has no other mid-tone between `BACKGROUND_ALT` and the accents. Its bar is `BACKGROUND` (like the swaybar), not `BACKGROUND_ALT` as in the flat `retrocrt.conf`. `GREEN` reaches it only through the battery. Separators are Powerline glyphs from the Nerd Font in `--packages` (`ttf-jetbrains-mono-nerd`, `nerd-fonts-jetbrainsmono`); set them to `''` for flat blocks.
+Known deviation: tmux power uses `VISUAL_BG` as the raised segment surface (B, Y) as well as for copy-mode selection; the palette has no other mid-tone between `BACKGROUND_ALT` and the accents. Its bar is `BACKGROUND`, not `BACKGROUND_ALT` as in the flat `retrocrt.conf`. `GREEN` reaches it only through the battery. Separators are Powerline glyphs (built into Kitty; `nerd-fonts-symbols-ttf` or `nerd-fonts-jetbrainsmono` for other terminals); set them to `''` for flat blocks.
 
 Known deviation: Sway window classes have no selection chrome. `MAGENTA` is unused there. wofi / fuzzel are not Sway's own programs; add them later as separate adapters.
 
@@ -435,35 +452,41 @@ Known deviation: the FreeBSD Waybar is part of Projekt Blackwall and uses that p
 From this repository on the workstation:
 
 ```sh
-./install.sh --packages      # print the pacman / pkg and git clone lines; run them yourself
+./install.sh --packages      # print the package, service, and git clone lines; run them yourself
 ./install.sh                 # adapters only; --dry-run shows actions
-./install.sh --dotfiles      # adapters + dotfiles/ (vimrc, zshrc, Neovim config)
+./install.sh --dotfiles      # adapters + dotfiles/ (vimrc, zshrc, Neovim config; Waybar on FreeBSD)
 ./install.sh --hikaru-conf   # optional HikaruWM: set color-* in ~/.config/hikaru/hikaru.conf
 ```
 
-POSIX sh with base utilities, the same on Arch Linux and FreeBSD. No package installs. Not yet run on FreeBSD hardware or in a FreeBSD VM; the FreeBSD paths were checked against the ports tree, the Handbook, and `acpiio.h`.
+POSIX sh with base utilities, the same on Void Linux and FreeBSD. No package installs. `--copy` instead of links also works after `--link`. Program configs follow `XDG_CONFIG_HOME`; `~/.config/retrocrt` stays there, because the tmux, zsh, and sway lines name it.
+
+Checked with the program versions both systems ship, but not yet run on Void or FreeBSD themselves; package names, services, and paths come from the Void package templates and documentation, the FreeBSD ports tree, the Handbook, and `acpiio.h`.
 
 Then add, if missing:
 
 ```text
-# ~/.config/kitty/kitty.conf — main terminal on every device
+# ~/.config/kitty/kitty.conf — main terminal on both systems
 include themes/retrocrt.conf
 # or: kitty +kitten themes, then retrocrt under User
 ```
 
 ```text
 # ~/.config/sway/config — main WM; copy the default config first
-# (Arch /etc/sway/config, FreeBSD /usr/local/etc/sway/config)
+# (Void /etc/sway/config, FreeBSD /usr/local/etc/sway/config)
 set $term kitty
 include ~/.config/retrocrt/adapters/sway/colors
-# existing bar: copy adapters/sway/bar-colors into colors { }
-# no bar yet: include ~/.config/retrocrt/adapters/sway/bar
-# FreeBSD: Waybar instead of swaybar
-# bar { swaybar_command waybar }
+```
+
+The default config ends with a `bar { }` block. On the Void laptop delete it. On FreeBSD replace it with Waybar, on three lines:
+
+```text
+bar {
+    swaybar_command waybar
+}
 ```
 
 ```tmux
-# ~/.tmux.conf — the same on Arch Linux and FreeBSD
+# ~/.tmux.conf — the same on Void Linux and FreeBSD
 # set -g @retrocrt_battery on    # laptop; off on a PC; default auto
 source-file ~/.config/retrocrt/adapters/tmux/retrocrt.conf
 # powerline status line, after retrocrt.conf (leave out for the flat bar):
@@ -488,9 +511,7 @@ source ~/.config/retrocrt/adapters/zsh/retrocrt.zsh
 eval "$(starship init zsh)"   # last line; theme: ~/.config/starship.toml
 ```
 
-`dotfiles/zsh/zshrc` keeps its own retrocrt token colors and does not source this adapter; its prompt is Starship.
-
-mako, swaylock, and swaynag load `~/.config/<app>/config` after `./install.sh`.
+mako, swaylock, and swaynag load `~/.config/<app>/config` after `./install.sh`. mako needs a session bus: start Sway with `dbus-run-session sway`.
 
 Required zsh order:
 
@@ -508,7 +529,7 @@ zle-keymap-select widget    vi-mode cursor shape
 starship init zsh           LAST; wraps the widget, redraws the vi-mode character
 ```
 
-`install.sh` does not rewrite `kitty.conf` (font/padding/opacity), editor keymaps, tmux keybinds, or Sway keybinds/outputs.
+`install.sh` does not touch fonts, `kitty.conf` (padding, opacity), `~/.tmux.conf` (prefix, keybinds, plugins), the Sway config (keybinds, outputs, input, gaps, wallpaper), or `pack/retro`.
 
 ## VALIDATE
 
@@ -516,7 +537,13 @@ starship init zsh           LAST; wraps the widget, redraws the vi-mode characte
 ./verify.sh
 ```
 
-Besides palette and adapters, it installs `--dotfiles` into a throwaway `HOME` and loads the vimrc, the Neovim config, and the zshrc there (including the `wl-copy` fallback when `vim` has no `+clipboard`). The battery script runs against a fake Arch sysfs and a fake FreeBSD `sysctl`, as a laptop and as a PC, in `on` / `auto` / `off`.
+It needs only `sh` and `vim`; every other program is tested when it is installed (`SKIP` otherwise). It covers:
+
+- palette and adapters: no color outside `palette`, in Vim and Neovim in every highlight group; themes are loaded by the programs themselves (`foot --check-config`, `kitty`, `starship`, `sway --validate`, `tmux`);
+- `install.sh` in a throwaway `HOME` for Void and FreeBSD: links, copies, backups, dry run, `XDG_CONFIG_HOME`;
+- the dotfiles from that `HOME`: status lines and mode colors, the `wl-copy` fallback, zshrc with and without Starship;
+- the battery script against a fake Void sysfs and a fake FreeBSD `sysctl`, as a laptop and as a PC;
+- the Waybar scripts against fake FreeBSD tools, sealed from the real ones. `VERIFY_SLOW=1` adds the `iced-bar` test suites (always on FreeBSD).
 
 Manual checks:
 
@@ -525,77 +552,12 @@ vim  -c 'colorscheme retrocrt'
 nvim -c 'colorscheme retrocrt'
 yazi
 # Kitty: include themes/retrocrt.conf; cursor CYAN, active tab CYAN, selection VISUAL_BG
-# zsh: open a prompt, try vi-mode, a valid command, a typo, a suggestion; battery on the right
+# zsh: open a prompt, try vi-mode, a valid command, a typo, a suggestion
 # tmux: battery left (laptop), none (PC), date right; copy-mode MAGENTA
 # tmux power: pill CYAN NORMAL; prefix AMBER PREFIX; copy-mode MAGENTA COPY; arrows close over empty sections
-# sway: set $term kitty; include adapters/sway/colors; reload
-# mako: makoctl reload
+# sway: set $term kitty; include adapters/sway/colors; reload; $mod+Shift+e shows swaynag in AMBER
+# mako: makoctl reload; notify-send test
 # waybar (FreeBSD): see dotfiles/waybar/README.md (tests for every ICE state)
 # swaylock / swaynag: configs in ~/.config/
 # clipboard: yank in vim / nvim, paste in Kitty with Ctrl+Shift+V
 ```
-
----
-
-# Audit (this environment, 2026-09-01)
-
-## CURRENT STATE
-
-This GitHub repository (`D1nDj4r1n/RetroCRT`, description: unified dotfiles) contained only `# RetroCRT` in `README.md`.
-
-Inspected and **not present** in the Cloud Agent home or this repo:
-
-- `~/.vimrc`
-- `~/.vim/colors/retrocrt.vim`
-- `~/.config/nvim/`
-- `~/.config/yazi/`
-- `~/.config/ghostty/`
-- `~/.zshrc`
-- `~/.p10k.zsh`
-- `pack/retro`
-- `lib/pack.lua`
-
-The visual language in the task (palette, semantic roles, derived colors, CRT status language) is treated as the existing reference. The original Vim colorscheme file was **not available to copy**; the Vim adapter reconstructs it from that reference.
-
-## ALREADY CORRECT
-
-- Canonical HEX values specified in the existing design.
-- Derived Vim colors specified and retained.
-- Architectural split: Vim vs Neovim, Yazi vs oil.nvim.
-- No plugin-manager / flavor-pack dependency in the new adapters.
-
-## DRIFT
-
-- No shared source of truth existed; colors would have to be duplicated per app with no document.
-- Workstation configs were not in the repo, so live drift on the machine cannot be measured here.
-
-## DUPLICATION
-
-Adapters intentionally repeat HEX. `palette` is canonical; `./verify.sh` fails if an adapter drops a canonical color.
-
-## MISSING (before this change)
-
-- Canonical palette file
-- Neovim / Yazi / Ghostty / zsh adapters
-- Design-system document
-- ANSI 16 mapping
-- Install and verify scripts
-
-## CONFLICTS
-
-None in-repo. Possible on the workstation: an existing `~/.vim/colors/retrocrt.vim` richer than the reconstructed adapter. Merge locally if so.
-
-## USER-SPECIFIC (untouched)
-
-- Fonts, font size, Kitty (and Ghostty) padding/opacity/window behavior
-- Full `~/.p10k.zsh` layout
-- Oh My Zsh plugin list and `bindkey -v`
-- Full Vimrc / Neovim IDE (LSP, language packs, keymaps)
-- tmux prefix, keybinds, and plugins
-- Sway keybinds, outputs, input, gaps, and wallpaper image
-- `pack/retro` plugin manager
-- oil.nvim and Yazi as separate tools (neither removed)
-
-## RECOMMENDATION (implemented)
-
-Keep a static `palette` plus small adapters. No generator, daemon, or theme framework.

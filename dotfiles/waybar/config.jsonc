@@ -3,7 +3,7 @@
 // include files; for each key the first definition wins, so icons.jsonc
 // (installed only when a Nerd Font is present) overrides the text formats in
 // modules/*.jsonc. A missing include is only a warning.
-// Waybar 0.15.0 from ports: "include" since 0.9.8, "menu" since 0.10.4.
+// Waybar from ports (0.16): "include" since 0.9.8, "menu" since 0.10.4.
 // No window title and nothing that talks to the internet.
 {
   "layer": "top",

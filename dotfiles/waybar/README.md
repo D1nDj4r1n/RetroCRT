@@ -1,6 +1,6 @@
 # Waybar — Projekt Blackwall (FreeBSD)
 
-The everyday sway bar on Forteca, and the status display of Projekt Blackwall. FreeBSD only; Arch keeps swaybar. Everything is in English except the data contract with iced: the level words `ZIELONY`, `ZOLTY`, `CZERWONY`, `CZARNY` and the state classes `off zielony zolty czerwony czarny armed` stay as specified, because iced and the style sheet share them.
+The everyday sway bar on Forteca, and the status display of Projekt Blackwall. FreeBSD only; the Void laptop runs Sway without a bar. Everything is in English except the data contract with iced: the level words `ZIELONY`, `ZOLTY`, `CZERWONY`, `CZARNY` and the state classes `off zielony zolty czerwony czarny armed` stay as specified, because iced and the style sheet share them.
 
 ## Assumptions
 
@@ -8,9 +8,9 @@ From the questions: OSS sound (`mixer`), one monitor, vpnmgr has no status comma
 
 | Assumption | Effect |
 | --- | --- |
-| Terminal: Kitty (on every device), foot as fallback | ICE left click: `kitty --class iced-tui iced-tui` |
+| Terminal: Kitty (on both systems), foot as fallback | ICE left click: `kitty --class iced-tui iced-tui` |
 | Nerd Font: JetBrainsMono from `pkg` | `icons.jsonc` is installed only when `fc-list` finds a Nerd Font; without it the bar shows text labels |
-| Waybar 0.15.0 from ports (`x11/waybar`) | `include` since 0.9.8, `menu` since 0.10.4 (checked in the Waybar git history) |
+| Waybar from ports (`x11/waybar`, 0.16) | `include` since 0.9.8, `menu` since 0.10.4 (checked in the Waybar git history) |
 | Ethernet card detected automatically | the first physical one from `ifconfig -l ether`; put its name in `modules/net.jsonc` once known |
 | iced writes its files atomically (temporary file + `mv`) | an in-place write can show `off` for a moment |
 | The content of `session` is ignored | only the file's existence counts; the tooltip shows its mtime (UTC) |
@@ -88,7 +88,7 @@ As root:
 ```sh
 pkg install waybar libnotify swaylock nerd-fonts-jetbrainsmono jq
 ```
-Installs Waybar 0.15 from ports, `notify-send` (messages through mako), swaylock (the lock after Slide), the JetBrains Mono Nerd Font (font and icons), and `jq` (only for the tests in `verify.sh`).
+Installs Waybar from ports, `notify-send` (messages through mako; the session needs a D-Bus session bus, so start Sway with `dbus-run-session sway`), swaylock (the lock after Slide), the JetBrains Mono Nerd Font (font and icons), and `jq` (only for the tests in `verify.sh`).
 
 ```sh
 sysrc kld_list+=coretemp      # Intel; on AMD: sysrc kld_list+=amdtemp
@@ -139,7 +139,7 @@ bar {
     swaybar_command waybar
 }
 ```
-sway starts and stops Waybar with the session. Keep one `bar` block and no `exec waybar` anywhere else, or there will be two bars.
+sway starts and stops Waybar with the session. Keep it on three lines: sway takes a line that ends in `}` as the end of a block and rejects a one-line `bar { … }` together with the whole config. Keep one `bar` block and no `exec waybar` anywhere else, or there will be two bars.
 
 Optionally, to open iced-tui as a floating window:
 

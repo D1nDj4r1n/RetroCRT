@@ -26,20 +26,25 @@ local function hi(group, opts)
   vim.api.nvim_set_hl(0, group, opts)
 end
 
-local function status_mode()
+-- CRT status language: the colour of a mode() value. INSERT, the command line,
+-- terminal input, and prompts are input (AMBER); VISUAL and SELECT MAGENTA;
+-- REPLACE RED; the rest NORMAL (CYAN). Also used by dotfiles/nvim.
+function M.mode_color(mode)
   local p = M.palette
-  local first = vim.fn.mode(1):sub(1, 1)
-  local bg = p.CYAN
-  if first == "i" then
-    bg = p.AMBER
+  local first = mode:sub(1, 1)
+  if first == "i" or first == "c" or first == "t" or first == "r" then
+    return p.AMBER
   elseif first == "v" or first == "V" or first == "\22" or first == "s" or first == "S" or first == "\19" then
-    bg = p.MAGENTA
+    return p.MAGENTA
   elseif first == "R" then
-    bg = p.RED
-  elseif first == "c" then
-    bg = p.AMBER
+    return p.RED
   end
-  hi("StatusLine", { fg = p.BACKGROUND, bg = bg })
+  return p.CYAN
+end
+
+local function status_mode()
+  local bg = M.mode_color(vim.fn.mode(1))
+  hi("StatusLine", { fg = M.palette.BACKGROUND, bg = bg })
   hi("ModeMsg", { fg = bg })
 end
 
@@ -55,6 +60,8 @@ function M.apply()
   hi("NormalFloat", { fg = p.FOREGROUND, bg = p.BACKGROUND_ALT })
   hi("FloatBorder", { fg = p.DIM, bg = p.BACKGROUND_ALT })
   hi("FloatTitle", { fg = p.CYAN, bg = p.BACKGROUND_ALT })
+  hi("FloatShadow", { bg = p.BACKGROUND, blend = 80 })
+  hi("FloatShadowThrough", { bg = p.BACKGROUND, blend = 100 })
   hi("EndOfBuffer", { fg = p.BACKGROUND, bg = p.BACKGROUND })
   hi("NonText", { fg = p.DIM })
   hi("SpecialKey", { fg = p.DIM })
@@ -99,6 +106,7 @@ function M.apply()
   hi("PmenuThumb", { bg = p.DIM })
   hi("PmenuKind", { fg = p.BLUE, bg = p.BACKGROUND_ALT })
   hi("PmenuExtra", { fg = p.DIM, bg = p.BACKGROUND_ALT })
+  hi("PmenuBorder", { fg = p.DIM, bg = p.BACKGROUND_ALT })
   hi("WildMenu", { fg = p.BACKGROUND, bg = p.CYAN })
 
   hi("Title", { fg = p.CYAN })
@@ -106,6 +114,7 @@ function M.apply()
   hi("Question", { fg = p.GREEN })
   hi("MoreMsg", { fg = p.GREEN })
   hi("ModeMsg", { fg = p.CYAN })
+  hi("OkMsg", { fg = p.GREEN })
   hi("ErrorMsg", { fg = p.RED })
   hi("WarningMsg", { fg = p.AMBER })
   hi("Error", { fg = p.RED })
@@ -165,10 +174,12 @@ function M.apply()
   hi("DiagnosticHint", { fg = p.CYAN })
   hi("DiagnosticOk", { fg = p.GREEN })
   hi("DiagnosticUnnecessary", { fg = p.DIM })
+  hi("DiagnosticDeprecated", { sp = p.RED, strikethrough = true })
   hi("DiagnosticUnderlineError", { sp = p.RED, undercurl = true })
   hi("DiagnosticUnderlineWarn", { sp = p.AMBER, undercurl = true })
   hi("DiagnosticUnderlineInfo", { sp = p.BLUE, undercurl = true })
   hi("DiagnosticUnderlineHint", { sp = p.CYAN, undercurl = true })
+  hi("DiagnosticUnderlineOk", { sp = p.GREEN, undercurl = true })
   hi("DiagnosticVirtualTextError", { fg = p.RED, bg = p.DIFF_DELETE_BG })
   hi("DiagnosticVirtualTextWarn", { fg = p.AMBER, bg = p.DIFF_CHANGE_BG })
   hi("DiagnosticVirtualTextInfo", { fg = p.BLUE, bg = p.BACKGROUND_ALT })
@@ -179,40 +190,39 @@ function M.apply()
   hi("LspInlayHint", { fg = p.DIM })
   hi("LspSignatureActiveParameter", { fg = p.AMBER })
 
-  -- Treesitter links (no extra hues)
+  -- Treesitter links (no extra hues), by the capture names of Neovim >= 0.10.
+  -- A name without its own link falls back to its parent (@function.method to
+  -- @function); listed are the parents and the ones with a role of their own.
   local ts = {
     ["@comment"] = "Comment",
     ["@string"] = "String",
     ["@character"] = "Character",
     ["@number"] = "Number",
+    ["@number.float"] = "Float",
     ["@boolean"] = "Boolean",
-    ["@float"] = "Float",
     ["@constant"] = "Constant",
     ["@constant.builtin"] = "Constant",
     ["@function"] = "Function",
     ["@function.builtin"] = "Function",
-    ["@method"] = "Function",
     ["@variable"] = "Identifier",
     ["@variable.builtin"] = "Identifier",
+    ["@variable.member"] = "Identifier",
+    ["@variable.parameter"] = "Identifier",
     ["@property"] = "Identifier",
-    ["@field"] = "Identifier",
-    ["@parameter"] = "Identifier",
     ["@keyword"] = "Keyword",
-    ["@keyword.function"] = "Keyword",
-    ["@keyword.return"] = "Keyword",
-    ["@conditional"] = "Conditional",
-    ["@repeat"] = "Repeat",
+    ["@keyword.conditional"] = "Conditional",
+    ["@keyword.directive"] = "PreProc",
+    ["@keyword.exception"] = "Exception",
+    ["@keyword.import"] = "Include",
+    ["@keyword.repeat"] = "Repeat",
     ["@type"] = "Type",
     ["@type.builtin"] = "Type",
-    ["@namespace"] = "Type",
-    ["@include"] = "Include",
-    ["@preproc"] = "PreProc",
+    ["@module"] = "Type",
     ["@punctuation"] = "Delimiter",
     ["@punctuation.bracket"] = "Delimiter",
     ["@punctuation.delimiter"] = "Delimiter",
     ["@operator"] = "Operator",
     ["@tag"] = "Tag",
-    ["@text.title"] = "Title",
     ["@markup.heading"] = "Title",
     ["@markup.raw"] = "String",
     ["@markup.link"] = "Underlined",
@@ -234,7 +244,10 @@ function M.apply()
   hi("OilOrphanLinkHidden", { fg = p.RED })
   hi("OilLinkTarget", { fg = p.BLUE })
   hi("OilOrphanLinkTarget", { fg = p.RED })
+  hi("OilLinkTargetHidden", { fg = p.DIM })
+  hi("OilOrphanLinkTargetHidden", { fg = p.RED })
   hi("OilSocket", { fg = p.MAGENTA })
+  hi("OilSocketHidden", { fg = p.DIM })
   hi("OilCreate", { fg = p.GREEN })
   hi("OilDelete", { fg = p.RED })
   hi("OilMove", { fg = p.AMBER })

@@ -2,9 +2,9 @@
 # Canonical palette: ../../palette
 # Install to ~/.config/starship.toml (./install.sh does it); zshrc runs
 #   eval "$(starship init zsh)"
-# Same file on Arch Linux and FreeBSD (Starship 1.27, ports and pacman).
+# Same file on Void Linux and FreeBSD (Starship 1.28 on both).
 # Glyphs are Nerd Font code points written as TOML escapes, so this file is
-# ASCII; the font is JetBrainsMono Nerd Font from ./install.sh --packages.
+# ASCII; the fonts are in ./install.sh --packages (Kitty has them built in).
 #
 #   [ OS user@host ]> ~/path >  > git >        < langs < 3s < x 1
 #   >                                  (vi mode: INSERT AMBER, NORMAL CYAN)
@@ -49,9 +49,8 @@ format = "[$symbol]($style)"
 style = "bg:cyan fg:background"
 
 [os.symbols]
+Void = "\uf32e"
 FreeBSD = "\uf30c"
-Arch = "\uf303"
-Linux = "\uf31a"
 
 [username]
 show_always = false

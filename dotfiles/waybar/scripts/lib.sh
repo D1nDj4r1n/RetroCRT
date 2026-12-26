@@ -4,8 +4,9 @@
 
 export LC_ALL=C
 # Base tools live in /sbin and /usr/sbin on FreeBSD (ifconfig, sysctl, zpool);
-# appended, so the user's own PATH order still wins.
-PATH=$PATH:/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+# appended, so the user's own PATH order still wins. verify.sh sets BW_SYSPATH
+# to a scratch directory, so its "no zpool" test does not find the real one.
+PATH=$PATH:${BW_SYSPATH:-/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin}
 export PATH
 
 has() { command -v "$1" > /dev/null 2>&1; }

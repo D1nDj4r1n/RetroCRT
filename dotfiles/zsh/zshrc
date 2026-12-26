@@ -118,21 +118,15 @@ fi
 # alias ohmyzsh="mate ~/.oh-my-zsh"
 
 bindkey -v
-# === retrocrt (dopiski) ===
-ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#5a6570'
 
-typeset -A ZSH_HIGHLIGHT_STYLES
-ZSH_HIGHLIGHT_STYLES[command]='fg=#00d4c8'
-ZSH_HIGHLIGHT_STYLES[alias]='fg=#00d4c8'
-ZSH_HIGHLIGHT_STYLES[builtin]='fg=#00d4c8,bold'
-ZSH_HIGHLIGHT_STYLES[function]='fg=#40c070'
-ZSH_HIGHLIGHT_STYLES[path]='fg=#ffb020'
-ZSH_HIGHLIGHT_STYLES[globbing]='fg=#e040a0'
-ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=#ffb020'
-ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=#ffb020'
-ZSH_HIGHLIGHT_STYLES[comment]='fg=#5a6570'
-ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=#e05050,bold'
-ZSH_HIGHLIGHT_STYLES[reserved-word]='fg=#e040a0'
+# === retrocrt ===
+# Kolory składni i podpowiedzi z adaptera: te same role co w Vimie i Neovimie.
+# Po Oh My Zsh, które ładuje zsh-syntax-highlighting jako ostatnią wtyczkę.
+if [[ -r ~/.config/retrocrt/adapters/zsh/retrocrt.zsh ]]; then
+  source ~/.config/retrocrt/adapters/zsh/retrocrt.zsh
+else
+  print -u2 "zshrc: brak kolorów retrocrt (uruchom ./install.sh w repozytorium)"
+fi
 
 function retrocrt-zle-keymap-select {
   case $KEYMAP in
@@ -147,8 +141,9 @@ function retrocrt-zle-line-init {
 }
 zle -N zle-line-init retrocrt-zle-line-init
 
-# Created by `pipx` on 2026-09-01 23:01:47
-export PATH="$PATH:$HOME/.local/bin"
+# Programy użytkownika (pipx, iced-bar). -U: bez powtórek w zagnieżdżonych powłokach.
+typeset -U path
+path+=("$HOME/.local/bin")
 
 # Prompt: Starship z motywem retrocrt (~/.config/starship.toml; ./install.sh).
 # Na samym końcu, za widżetem trybu vi powyżej: Starship go opakowuje
@@ -157,6 +152,6 @@ export PATH="$PATH:$HOME/.local/bin"
 if (( $+commands[starship] )); then
     eval "$(starship init zsh)"
 else
-    print -u2 "zshrc: brak starship (Arch: pacman -S starship, FreeBSD: pkg install starship)"
+    print -u2 "zshrc: brak starship (Void: xbps-install -S starship, FreeBSD: pkg install starship)"
     PROMPT='%F{#00d4c8}%~%f %F{#ffb020}❯%f '
 fi
