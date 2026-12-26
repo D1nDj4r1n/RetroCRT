@@ -1,43 +1,44 @@
--- motyw + statusline CRT (wersja mostowa)
+-- statusline CRT (wersja mostowa); motyw ładuje init.lua
+-- Kolory i mapa trybów pochodzą z adaptera, tu są tylko etykiety i układ.
 
-vim.cmd("colorscheme retrocrt")
+local crt = require("retrocrt")
+local p = crt.palette
 
-local function mode_label()
-  local m = vim.fn.mode()
-  local map = {
-    n = " NORMAL ",
-    i = " INSERT ",
-    v = " VISUAL ",
-    V = " VISUAL ",
-    ["\22"] = " VISUAL ",
-    R = " REPLACE ",
-    c = " CMD ",
-  }
-  return map[m] or (" " .. m .. " ")
+local labels = {
+  n = "NORMAL",
+  i = "INSERT",
+  v = "VISUAL",
+  V = "VISUAL",
+  ["\22"] = "VISUAL",
+  s = "SELECT",
+  S = "SELECT",
+  ["\19"] = "SELECT",
+  R = "REPLACE",
+  c = "CMD",
+  t = "TERMINAL",
+  r = "PROMPT",
+  ["!"] = "SHELL",
+}
+
+local function mode_pill(mode)
+  vim.api.nvim_set_hl(0, "RetroMode", { fg = p.BACKGROUND, bg = crt.mode_color(mode), bold = true })
 end
 
-local function mode_color()
-  local m = vim.fn.mode()
-  if m == "i" then
-    vim.api.nvim_set_hl(0, "RetroMode", { fg = "#0a0e14", bg = "#ffb020", bold = true })
-  elseif m == "v" or m == "V" or m == "\22" then
-    vim.api.nvim_set_hl(0, "RetroMode", { fg = "#0a0e14", bg = "#e040a0", bold = true })
-  elseif m == "R" then
-    vim.api.nvim_set_hl(0, "RetroMode", { fg = "#0a0e14", bg = "#e05050", bold = true })
-  else
-    vim.api.nvim_set_hl(0, "RetroMode", { fg = "#0a0e14", bg = "#00d4c8", bold = true })
-  end
+-- :colorscheme czyści grupy, więc ustawiamy je przy starcie i po każdej zmianie motywu
+local function highlights()
+  mode_pill(vim.fn.mode())
+  vim.api.nvim_set_hl(0, "RetroSep", { fg = p.CYAN, bg = p.BACKGROUND_ALT })
+  vim.api.nvim_set_hl(0, "RetroInfo", { fg = p.FOREGROUND, bg = p.BACKGROUND_ALT })
+  vim.api.nvim_set_hl(0, "RetroDim", { fg = p.DIM, bg = p.BACKGROUND_ALT })
+  vim.api.nvim_set_hl(0, "RetroRight", { fg = p.BACKGROUND, bg = p.CYAN, bold = true })
 end
-
-vim.api.nvim_set_hl(0, "RetroSep", { fg = "#00d4c8", bg = "#121820" })
-vim.api.nvim_set_hl(0, "RetroInfo", { fg = "#c8d0d8", bg = "#121820" })
-vim.api.nvim_set_hl(0, "RetroDim", { fg = "#5a6570", bg = "#121820" })
-vim.api.nvim_set_hl(0, "RetroRight", { fg = "#0a0e14", bg = "#00d4c8", bold = true })
+highlights()
 
 -- statusline woła funkcję globalną (najprostszy pewny sposób)
 function _G.RetroNvimMode()
-  mode_color()
-  return mode_label()
+  local m = vim.fn.mode()
+  mode_pill(m)
+  return " " .. (labels[m] or m) .. " "
 end
 
 vim.opt.statusline = table.concat({
@@ -55,7 +56,10 @@ vim.opt.statusline = table.concat({
   "%#RetroRight# NVIM ",
 })
 
+local group = vim.api.nvim_create_augroup("RetroStatus", { clear = true })
+vim.api.nvim_create_autocmd("ColorScheme", { group = group, callback = highlights })
 vim.api.nvim_create_autocmd({ "ModeChanged", "VimEnter", "ColorScheme" }, {
+  group = group,
   callback = function()
     vim.cmd("redrawstatus")
   end,

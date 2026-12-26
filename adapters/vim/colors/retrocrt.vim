@@ -4,6 +4,7 @@
 "
 " Role: lightweight editor. Not the IDE.
 " CRT status: NORMAL=CYAN  INSERT=AMBER  VISUAL=MAGENTA  REPLACE=RED
+"             command line, terminal, and prompts are input too: AMBER
 
 set background=dark
 hi clear
@@ -113,7 +114,10 @@ call s:h("PmenuSbar",    "", s:bg_alt,   "", "", "0", "")
 call s:h("PmenuThumb",   "", s:dim,      "", "", "8", "")
 call s:h("PmenuKind",    s:blue, s:bg_alt, "", "4", "0", "")
 call s:h("PmenuExtra",   s:dim, s:bg_alt, "", "8", "0", "")
+call s:h("PmenuShadow",  s:dim, s:bg,    "", "8", "0", "")
 call s:h("WildMenu",     s:bg, s:cyan,   "", "0", "6", "")
+call s:h("ToolbarLine",  "", s:bg_alt,   "", "", "0", "")
+call s:h("ToolbarButton", s:bg, s:cyan,  "", "0", "6", "")
 
 call s:h("Title",        s:cyan, "",     "", "6", "", "")
 call s:h("Directory",    s:cyan, "",     "", "6", "", "")
@@ -144,6 +148,11 @@ call s:h("SpellBad",     s:red, "",      "undercurl", "1", "", "underline")
 call s:h("SpellCap",     s:blue, "",     "undercurl", "4", "", "underline")
 call s:h("SpellRare",    s:magenta, "",  "undercurl", "5", "", "underline")
 call s:h("SpellLocal",   s:cyan, "",     "undercurl", "6", "", "underline")
+" The undercurl has its own colour; Vim's defaults are pure red, blue, ...
+execute "hi SpellBad   guisp=" . s:red
+execute "hi SpellCap   guisp=" . s:blue
+execute "hi SpellRare  guisp=" . s:magenta
+execute "hi SpellLocal guisp=" . s:cyan
 
 " --- Syntax ---------------------------------------------------------------
 call s:h("Comment",      s:dim, "",      "italic", "8", "", "")
@@ -211,7 +220,7 @@ function! s:RetrocrtStatusMode()
   elseif l:m =~# '^R'
     hi StatusLine guifg=#0a0e14 guibg=#e05050 ctermfg=0 ctermbg=1 gui=NONE cterm=NONE
     hi ModeMsg guifg=#e05050 guibg=NONE ctermfg=1 ctermbg=NONE gui=NONE cterm=NONE
-  elseif l:m =~# '^c'
+  elseif l:m =~# '^[ctr]'
     hi StatusLine guifg=#0a0e14 guibg=#ffb020 ctermfg=0 ctermbg=3 gui=NONE cterm=NONE
     hi ModeMsg guifg=#ffb020 guibg=NONE ctermfg=3 ctermbg=NONE gui=NONE cterm=NONE
   else

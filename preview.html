@@ -66,18 +66,19 @@
     .tbar .inner { background: var(--bg-alt); }
     .tbar .bell { background: var(--urgent); }
     .tbar .date { background: var(--blue); color: var(--bg); font-weight: 700; }
-    /* waybar mock (FreeBSD): same colors and gaps as dotfiles/waybar/style.css */
-    .wbar { display: flex; align-items: stretch; height: 26px; line-height: 26px; font-size: 13px; white-space: pre; background: var(--bg); border: 1px solid var(--bg-alt); margin: 6px 0; overflow: hidden; }
-    .wbar span { flex: none; padding: 0 10px; }
-    .wbar .ws { padding: 0 8px; background: var(--bg-alt); color: var(--dim); }
-    .wbar .ws.focused { background: var(--cyan); color: var(--bg); font-weight: 700; }
-    .wbar .ws.visible { color: var(--cyan); }
-    .wbar .ws.urgent { background: var(--urgent); color: var(--red); }
-    .wbar .wmode { background: var(--amber); color: var(--bg); font-weight: 700; }
-    .wbar .title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-align: center; }
-    .wbar .seg { background: var(--bg-alt); margin-left: 1px; }
-    .wbar .seg.first { margin-left: 0; }
-    .wbar .clock { background: var(--blue); color: var(--bg); font-weight: 700; margin-left: 4px; }
+    /* Waybar mock (FreeBSD): the Blackwall palette and layout of dotfiles/waybar/style.css */
+    .wbar { --w-bg: #0c0f13; --w-surface: #12171d; --w-line: #26323d; --w-text: #d9e2ea; --w-dim: #8f9eac; --w-ice: #4fd6e0;
+      display: flex; height: 26px; line-height: 26px; font-size: 13px; white-space: pre; background: var(--w-bg); color: var(--w-text); border-bottom: 1px solid var(--w-line); margin: 6px 0; overflow: hidden; }
+    .wbar span { flex: none; padding: 0 10px; margin-right: 1px; background: var(--w-surface); }
+    .wbar .gap { flex: 1; min-width: 0; padding: 0; background: none; }
+    .wbar .ws { padding: 0 8px; margin: 0; background: none; color: var(--w-dim); }
+    .wbar .ws.focused, .wbar .wmode { box-shadow: inset 0 -2px var(--w-ice); }
+    .wbar .ws.focused { color: var(--w-text); }
+    .wbar .wmode { color: var(--w-ice); }
+    .wbar .ice { color: var(--w-bg); font-weight: 700; }
+    .wbar .bw { background: var(--w-bg); color: var(--w-line); }
+    .wbar .session { background: #bb7be0; color: var(--w-bg); font-weight: 700; box-shadow: inset 0 -2px var(--w-ice); }
+    .wbar .dimmed { color: var(--w-dim); }
     .fm { --f: var(--mode); } .fv { --f: var(--visual); } .fi { --f: var(--bg-alt); } .fb { --f: var(--bg); } .fd { --f: var(--blue); } .fu { --f: var(--urgent); }
     .bm { --b: var(--mode); } .bv { --b: var(--visual); } .bi { --b: var(--bg-alt); } .bb { --b: var(--bg); } .bu { --b: var(--urgent); }
   </style>
@@ -119,16 +120,16 @@
 </div>
 
   <h2>tmux power</h2>
-  <p class="dim">Optional <code>adapters/tmux/power.conf</code>. Mode pill and current window take the mode color; last window CYAN, activity AMBER, bell RED.</p>
+  <p class="dim"><code>adapters/tmux/power.conf</code>, the default status line. Mode pill and current window take the mode color; last window CYAN, activity AMBER, bell RED.</p>
   <div class="tbar" style="--mode:var(--cyan)"><span class="pill">NORMAL</span><i class="fm bv"></i><span class="raise">work</span><i class="fv bi"></i><span class="inner c-green">BAT 87%</span><i class="fi bb"></i><i class="fb bm"></i><span class="cur">0:zsh*</span><i class="fm bb"></i><i class="fb bi"></i><span class="inner c-cyan">1:nvim-</span><i class="fi bb"></i><i class="fb bi"></i><span class="inner c-amber">2:yazi#</span><i class="fi bb"></i><i class="fb bu"></i><span class="bell c-red">3:htop!</span><i class="fu bb"></i><span class="gap"></span><i class="l fv bb"></i><span class="raise">11:45</span><i class="l fd bv"></i><span class="date">2026-11-02</span></div>
   <div class="tbar" style="--mode:var(--amber)"><span class="pill">PREFIX</span><i class="fm bv"></i><span class="raise">work</span><i class="fv bi"></i><span class="inner c-green">BAT 87%</span><i class="fi bb"></i><i class="fb bm"></i><span class="cur">0:zsh*</span><i class="fm bb"></i><i class="fb bi"></i><span class="inner c-cyan">1:nvim-</span><i class="fi bb"></i><i class="fb bi"></i><span class="inner c-amber">2:yazi#</span><i class="fi bb"></i><i class="fb bu"></i><span class="bell c-red">3:htop!</span><i class="fu bb"></i><span class="gap"></span><i class="l fv bb"></i><span class="raise">11:45</span><i class="l fd bv"></i><span class="date">2026-11-02</span></div>
   <div class="tbar" style="--mode:var(--magenta)"><span class="pill">COPY</span><i class="fm bv"></i><span class="raise">work</span><i class="fv bi"></i><span class="inner c-green">BAT 87%</span><i class="fi bb"></i><i class="fb bm"></i><span class="cur">0:zsh*</span><i class="fm bb"></i><i class="fb bi"></i><span class="inner c-cyan">1:nvim-</span><i class="fi bb"></i><i class="fb bi"></i><span class="inner c-amber">2:yazi#</span><i class="fi bb"></i><i class="fb bu"></i><span class="bell c-red">3:htop!</span><i class="fu bb"></i><span class="gap"></span><i class="l fv bb"></i><span class="raise">11:45</span><i class="l fd bv"></i><span class="date">2026-11-02</span></div>
   <div class="tbar" style="--mode:var(--amber)"><span class="pill">SYNC</span><i class="fm bv"></i><span class="raise">work</span><i class="fv bi"></i><span class="inner c-green">BAT 87%</span><i class="fi bb"></i><i class="fb bm"></i><span class="cur">0:zsh*</span><i class="fm bb"></i><i class="fb bi"></i><span class="inner c-cyan">1:nvim-</span><i class="fi bb"></i><i class="fb bi"></i><span class="inner c-amber">2:yazi#</span><i class="fi bb"></i><i class="fb bu"></i><span class="bell c-red">3:htop!</span><i class="fu bb"></i><span class="gap"></span><i class="l fv bb"></i><span class="raise">11:45</span><i class="l fd bv"></i><span class="date">2026-11-02</span></div>
 
-  <h2>Waybar (FreeBSD)</h2>
-  <p class="dim"><code>dotfiles/waybar</code> + <code>adapters/waybar/retrocrt.css</code>. Focused workspace CYAN, binding mode AMBER, network GREEN / RED, date BLUE.</p>
-  <div class="wbar"><span class="ws focused">1</span><span class="ws visible">2</span><span class="ws">3</span><span class="ws urgent">4</span><span class="title">nvim</span><span class="seg first c-green">NET em0 192.168.1.10</span><span class="seg">VOL 75%</span><span class="seg">CPU 12%</span><span class="seg">MEM 40%</span><span class="seg">TMP 45°C</span><span class="clock">2026-11-02 14:05</span></div>
-  <div class="wbar"><span class="ws focused">1</span><span class="ws">2</span><span class="wmode">resize</span><span class="title"></span><span class="seg first c-red">NET --</span><span class="seg c-dim">VOL mute</span><span class="seg c-amber">CPU 78%</span><span class="seg">MEM 40%</span><span class="seg" style="background:var(--red);color:var(--bg)">TMP 86°C</span><span class="clock">2026-11-02 14:05</span></div>
+  <h2>Waybar Blackwall (FreeBSD)</h2>
+  <p class="dim"><code>dotfiles/waybar</code>, with the palette of Projekt Blackwall, not this one. ICE and Blackwall are filled with their state color; the rest turns yellow or red only on a fault. The Void laptop has no bar.</p>
+  <div class="wbar"><span class="ice" style="background:#5fd38a">ICE ZIELONY</span><span class="bw">BW</span><span class="ws focused">1</span><span class="ws">2</span><span class="ws">3</span><span class="gap"></span><span>12:05</span><span class="gap"></span><span>em0 · wg</span><span class="dimmed">VPN --</span><span>ZFS</span><span>CPU 4%</span><span>MEM 31%</span><span>TMP 45°C</span><span>VOL 75%</span><span class="dimmed">pl</span><span class="dimmed">idle</span></div>
+  <div class="wbar"><span class="ice" style="background:#ee7262">ICE CZERWONY</span><span class="session">BEYOND THE WALL</span><span class="ws">1</span><span class="ws focused">2</span><span class="wmode">resize</span><span class="gap"></span><span>12:05</span><span class="gap"></span><span style="color:#e3c84f">em0 · wg --</span><span style="color:#ee7262">ZFS !</span><span style="color:#e3c84f">CPU 78%</span><span style="color:#ee7262">TMP 86°C</span><span style="color:#e3c84f">WAKE</span></div>
 
   <h2>Semantic roles</h2>
   <table>

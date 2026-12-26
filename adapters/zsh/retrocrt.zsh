@@ -1,31 +1,26 @@
 # retrocrt — zsh adapter
-# Canonical palette: ../../palette (or ~/.config/retrocrt/palette)
+# Canonical palette: ../../palette
 #
 # Source this AFTER:
 #   plugins -> Oh My Zsh -> zsh-syntax-highlighting (LAST plugin)
 # and before `eval "$(starship init zsh)"`. The prompt colours come from
-# adapters/starship/retrocrt.toml; the p10k overlay below is only for setups
-# that still run Powerlevel10k.
+# adapters/starship/retrocrt.toml.
 # This file is not a plugin. It only sets colors.
 #
-# It does not rewrite ~/.p10k.zsh; with p10k it only overrides its colour tokens.
 # It does not change bindkey, fonts, or plugin order.
 
-# Load canonical palette if present.
+# Load the palette next to this file (the link ~/.config/retrocrt resolves to
+# the repository). Plain shell variables: nothing is exported to programs.
+# %x is this file; %N would be the name of the anonymous function.
 () {
   local f
-  for f in \
-    "${HOME}/.config/retrocrt/palette" \
-    "${${(%):-%N}:A:h:h:h}/palette"
-  do
+  for f in "${1:A:h:h:h}/palette" "${HOME}/.config/retrocrt/palette"; do
     if [[ -r $f ]]; then
-      set -a
       source "$f"
-      set +a
-      break
+      return
     fi
   done
-}
+} "${(%):-%x}"
 
 : ${BACKGROUND:=#0a0e14}
 : ${BACKGROUND_ALT:=#121820}
@@ -76,29 +71,3 @@ ZSH_HIGHLIGHT_STYLES[bracket-level-1]="fg=${CYAN}"
 ZSH_HIGHLIGHT_STYLES[bracket-level-2]="fg=${BLUE}"
 ZSH_HIGHLIGHT_STYLES[bracket-level-3]="fg=${GREEN}"
 ZSH_HIGHLIGHT_STYLES[cursor-matchingbracket]="fg=${BACKGROUND},bg=${CYAN}"
-
-# Powerlevel10k color overlay (optional, only if p10k is loaded).
-# CRT prompt character: NORMAL=CYAN INSERT=AMBER VISUAL=MAGENTA REPLACE=RED
-if (( ${+functions[p10k]} )) || [[ -n ${POWERLEVEL9K_PROMPT_CHAR_OK_VICMD_FOREGROUND+x} || -n ${POWERLEVEL9K_MODE+x} ]]; then
-  typeset -g POWERLEVEL9K_PROMPT_CHAR_OK_VICMD_FOREGROUND="$CYAN"
-  typeset -g POWERLEVEL9K_PROMPT_CHAR_OK_VIINS_FOREGROUND="$AMBER"
-  typeset -g POWERLEVEL9K_PROMPT_CHAR_OK_VIVIS_FOREGROUND="$MAGENTA"
-  typeset -g POWERLEVEL9K_PROMPT_CHAR_OK_VIOWR_FOREGROUND="$RED"
-  typeset -g POWERLEVEL9K_PROMPT_CHAR_ERROR_VICMD_FOREGROUND="$RED"
-  typeset -g POWERLEVEL9K_PROMPT_CHAR_ERROR_VIINS_FOREGROUND="$RED"
-  typeset -g POWERLEVEL9K_PROMPT_CHAR_ERROR_VIVIS_FOREGROUND="$RED"
-  typeset -g POWERLEVEL9K_PROMPT_CHAR_ERROR_VIOWR_FOREGROUND="$RED"
-
-  typeset -g POWERLEVEL9K_DIR_FOREGROUND="$CYAN"
-  typeset -g POWERLEVEL9K_DIR_SHORTENED_FOREGROUND="$CYAN"
-  typeset -g POWERLEVEL9K_DIR_ANCHOR_FOREGROUND="$CYAN"
-
-  typeset -g POWERLEVEL9K_STATUS_OK_FOREGROUND="$GREEN"
-  typeset -g POWERLEVEL9K_STATUS_ERROR_FOREGROUND="$RED"
-
-  typeset -g POWERLEVEL9K_VCS_CLEAN_FOREGROUND="$GREEN"
-  typeset -g POWERLEVEL9K_VCS_MODIFIED_FOREGROUND="$AMBER"
-  typeset -g POWERLEVEL9K_VCS_UNTRACKED_FOREGROUND="$AMBER"
-  typeset -g POWERLEVEL9K_VCS_CONFLICTED_FOREGROUND="$RED"
-  typeset -g POWERLEVEL9K_COMMAND_EXECUTION_TIME_FOREGROUND="$AMBER"
-fi

@@ -41,11 +41,14 @@ set nobackup
 
 " === terminal / schowek ===
 set termguicolors
+" Esc działa od razu, jak w Neovimie. Bez ttimeout Vim czeka 1 s, czy to nie
+" początek klawisza funkcyjnego, i przez ten czas pokazuje stary tryb.
+set ttimeout ttimeoutlen=50
 if has('clipboard')
   set clipboard=unnamedplus
 elseif executable('wl-copy') && !empty($WAYLAND_DISPLAY)
-  " Vim bez +clipboard (FreeBSD: pakiet vim, Arch: vim zamiast gvim) ignoruje
-  " unnamedplus. Pod Sway kopiuj nienazwany rejestr przez wl-copy.
+  " Pakiet vim na Void i FreeBSD nie ma +clipboard i ignoruje unnamedplus.
+  " Pod Sway kopiuj nienazwany rejestr przez wl-copy.
   " Wklejanie ze schowka: Ctrl+Shift+V w Kitty.
   augroup RetroClipboard
     autocmd!
@@ -81,61 +84,59 @@ let g:netrw_winsize = 25
 set laststatus=2
 set noshowmode
 
+" Kolory trybów jak w motywie retrocrt: NORMAL CYAN; INSERT, CMD, TERMINAL
+" i pytania AMBER (wpisywanie); VISUAL i SELECT MAGENTA; REPLACE RED.
+let s:tryby = {
+      \ 'n': ['NORMAL', '#00d4c8', 44],
+      \ 'i': ['INSERT', '#ffb020', 214],
+      \ 'c': ['CMD', '#ffb020', 214],
+      \ 't': ['TERMINAL', '#ffb020', 214],
+      \ 'r': ['PROMPT', '#ffb020', 214],
+      \ 'v': ['VISUAL', '#e040a0', 169],
+      \ 'V': ['VISUAL', '#e040a0', 169],
+      \ "\<C-v>": ['VISUAL', '#e040a0', 169],
+      \ 's': ['SELECT', '#e040a0', 169],
+      \ 'S': ['SELECT', '#e040a0', 169],
+      \ "\<C-s>": ['SELECT', '#e040a0', 169],
+      \ 'R': ['REPLACE', '#e05050', 167],
+      \ '!': ['SHELL', '#00d4c8', 44],
+      \ }
+
 function! RetroMode()
-  let l:m = mode()
-  if l:m ==# 'n'
-    return ' NORMAL '
-  elseif l:m ==# 'i'
-    return ' INSERT '
-  elseif l:m ==# 'v' || l:m ==# 'V' || l:m ==# "\<C-v>"
-    return ' VISUAL '
-  elseif l:m ==# 'R'
-    return ' REPLACE '
-  elseif l:m ==# 'c'
-    return ' CMD '
-  else
-    return ' ' . l:m . ' '
-  endif
+  let [l:nazwa, l:gui, l:cterm] = get(s:tryby, mode(), [mode(), '#00d4c8', 44])
+  execute 'hi! RetroMode guifg=#0a0e14 guibg=' . l:gui . ' ctermfg=233 ctermbg=' . l:cterm . ' cterm=bold gui=bold'
+  return ' ' . l:nazwa . ' '
 endfunction
 
-function! RetroModeHighlight()
-  let l:m = mode()
-  if l:m ==# 'n'
-    hi! RetroMode guifg=#0a0e14 guibg=#00d4c8 ctermfg=233 ctermbg=44 cterm=bold gui=bold
-  elseif l:m ==# 'i'
-    hi! RetroMode guifg=#0a0e14 guibg=#ffb020 ctermfg=233 ctermbg=214 cterm=bold gui=bold
-  elseif l:m ==# 'v' || l:m ==# 'V' || l:m ==# "\<C-v>"
-    hi! RetroMode guifg=#0a0e14 guibg=#e040a0 ctermfg=233 ctermbg=169 cterm=bold gui=bold
-  elseif l:m ==# 'R'
-    hi! RetroMode guifg=#0a0e14 guibg=#e05050 ctermfg=233 ctermbg=167 cterm=bold gui=bold
-  else
-    hi! RetroMode guifg=#0a0e14 guibg=#4080c0 ctermfg=233 ctermbg=67 cterm=bold gui=bold
-  endif
-  return ''
+" :colorscheme czyści grupy, więc ustawiamy je przy starcie i po zmianie motywu.
+function! s:Kolory()
+  hi RetroSep   guifg=#00d4c8 guibg=#121820 ctermfg=44  ctermbg=234
+  hi RetroInfo  guifg=#c8d0d8 guibg=#121820 ctermfg=251 ctermbg=234
+  hi RetroDim   guifg=#5a6570 guibg=#121820 ctermfg=241 ctermbg=234
+  hi RetroRight guifg=#0a0e14 guibg=#00d4c8 ctermfg=233 ctermbg=44 cterm=bold gui=bold
+  call RetroMode()
 endfunction
+call s:Kolory()
 
-hi RetroSep   guifg=#00d4c8 guibg=#121820 ctermfg=44  ctermbg=234
-hi RetroInfo  guifg=#c8d0d8 guibg=#121820 ctermfg=251 ctermbg=234
-hi RetroDim   guifg=#5a6570 guibg=#121820 ctermfg=241 ctermbg=234
-hi RetroRight guifg=#0a0e14 guibg=#00d4c8 ctermfg=233 ctermbg=44 cterm=bold gui=bold
-
-set statusline=
-set statusline+=%{RetroModeHighlight()}
-set statusline+=%#RetroMode#%{RetroMode()}
-set statusline+=%#RetroSep#\ │\
-set statusline+=%#RetroInfo#%f
-set statusline+=%#RetroDim#\ %m%r
-set statusline+=%#RetroSep#\ │\
-set statusline+=%#RetroDim#%y
-set statusline+=%#RetroSep#\ │\
-set statusline+=%#RetroDim#%{&fileencoding!=''?&fileencoding:&encoding}
-set statusline+=%=
-set statusline+=%#RetroSep#\ │\
-set statusline+=%#RetroInfo#%p%%\ %l:%c\
-set statusline+=%#RetroRight#\ CRT\
+" Lista w join(), nie set statusline+=: tam odstęp to ukośnik i spacja na końcu
+" linii, a gdy spacja zniknie, w pasku zostaje sam ukośnik.
+let &statusline = join([
+      \ '%#RetroMode#%{RetroMode()}',
+      \ '%#RetroSep# │ ',
+      \ '%#RetroInfo#%f',
+      \ '%#RetroDim# %m%r',
+      \ '%#RetroSep# │ ',
+      \ '%#RetroDim#%y',
+      \ '%#RetroSep# │ ',
+      \ "%#RetroDim#%{&fileencoding!=''?&fileencoding:&encoding}",
+      \ '%=',
+      \ '%#RetroSep# │ ',
+      \ '%#RetroInfo#%p%% %l:%c ',
+      \ '%#RetroRight# CRT ',
+      \ ], '')
 
 augroup RetroStatus
   autocmd!
+  autocmd ColorScheme * call s:Kolory()
   autocmd ModeChanged * redrawstatus
-  autocmd VimEnter,ColorScheme * call RetroModeHighlight()
 augroup END
