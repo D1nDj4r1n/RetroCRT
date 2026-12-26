@@ -45,7 +45,7 @@ Both systems run the same adapters and dotfiles, and ship nearly the same versio
 | `XDG_RUNTIME_DIR` | set by elogind at login | set automatically since FreeBSD 14.1 |
 | lock before sleep | `swayidle … before-sleep 'swaylock -f'` (elogind) | not available: swayidle is built without logind |
 | GPU | `mesa-dri` | `drm-kmod` + `kld_list` (`i915kms`, `amdgpu`, `radeonkms`) |
-| icons | built into Kitty; `nerd-fonts-symbols-ttf` for foot | `nerd-fonts-jetbrainsmono` |
+| font: JetBrainsMono Nerd Font Mono | from the Nerd Fonts release into `~/.local/share/fonts` (xbps has it only with every other family) | `nerd-fonts-jetbrainsmono` |
 | battery (tmux) | `/sys/class/power_supply/`: every type Battery that is not scope Device (mouse, gamepad); two batteries are one percentage | `sysctl hw.acpi.battery.*`; a PC without an ACPI battery has no such node |
 | Vim system clipboard | `vim` has no `+clipboard`: the `wl-copy` fallback; `vim-x11` and `gvim` have it | console `vim`: the same fallback; `vim-gtk3` has it |
 
@@ -76,7 +76,7 @@ set -g @retrocrt_battery off   # PC
 
 `auto` already does the right thing on both; `on` / `off` pin it. `./install.sh` says which one this machine looks like. The battery is only in tmux: the zsh prompt (Starship) does not show it, and on the laptop there is no bar.
 
-Sway: copy the default config, change its terminal line to `set $term kitty` (the default is `foot`), `include` the retrocrt colors, and delete (Void) or replace (FreeBSD) its `bar` block (see INSTALL).
+Sway: copy the default config, change its terminal line to `set $term kitty` (the default is `foot`), `include` the retrocrt colors, turn the title bars off with `default_border pixel 2`, and delete (Void) or replace (FreeBSD) its `bar` block (see INSTALL).
 
 ## NAME
 
@@ -192,6 +192,8 @@ tmux power mapping (`adapters/tmux/power.conf`, the default look; see TMUX POWER
 | bell | RED on DIFF_DELETE_BG (as an urgent Sway window) |
 | battery (segment C) | GREEN / AMBER / RED |
 
+Vim, Neovim (status lines in `dotfiles/`), and Yazi draw their bars from the same surfaces: mode pill, then `VISUAL_BG`, then `BACKGROUND_ALT` (not in Yazi), bar `BACKGROUND`, with Powerline arrows between them. The outer right pill is CYAN in Vim and Neovim, and the mode color in Yazi. In Yazi the hovered row and the tabs end in an arrow too.
+
 Kitty mapping:
 
 | Kitty | Role |
@@ -278,7 +280,8 @@ Personal configs that use the adapters. Installed only with `./install.sh --dotf
 Portable on both systems:
 
 - vimrc creates `~/.vim/undo` (Vim does not). Without `+clipboard`, unnamed yanks go to `wl-copy` under Sway; paste with Ctrl+Shift+V in Kitty. `ttimeoutlen=50`, as in Neovim: otherwise the mode pill lags a second behind Esc.
-- The Vim and Neovim status lines show the same labels, in the color the theme gives each mode (`verify.sh` compares them).
+- The Vim and Neovim status lines are drawn like the tmux power bar: mode pill, file on `VISUAL_BG`, type and encoding on `BACKGROUND_ALT`, position on the right, with Powerline arrows between them. Both show the same labels, in the color the theme gives each mode (`verify.sh` compares them). For flat blocks, set the three separators at the top of the status line section to `''`.
+- The cursor in Vim has the shapes Neovim uses: block in NORMAL, bar in INSERT, underline in REPLACE.
 - Neovim `clipboard=unnamedplus` uses `wl-copy`/`wl-paste` (`wl-clipboard`).
 - zshrc draws the prompt with Starship (`eval "$(starship init zsh)"`, last, after the vi-mode cursor widget so Starship wraps it). Without `starship` it prints what to install and falls back to a plain `~/path ❯` prompt. The battery is in the tmux bar, not in the prompt.
 - zshrc takes its syntax and suggestion colors from `adapters/zsh/retrocrt.zsh`. It says what to do when Oh My Zsh or the colors are missing. `~/.local/bin` is added to `PATH` once, also in nested shells.
@@ -408,7 +411,7 @@ bar {
 | exit code | BACKGROUND on RED, with the signal name (`130 INT`) | after a failed command |
 | character `❯` / `❮` | INSERT AMBER, NORMAL CYAN, error RED | always |
 
-A block with nothing to show disappears with its arrows (Starship conditional groups). zsh reports only insert and command mode to Starship, so VISUAL and REPLACE colors apply in fish only. Glyphs are written as TOML `\u` escapes; the file is ASCII. The OS icon is set for Void and FreeBSD.
+A block with nothing to show disappears with its arrows (Starship conditional groups). zsh reports only insert and command mode to Starship, so VISUAL and REPLACE colors apply in fish only. Glyphs are written as TOML `\u` escapes; the file is ASCII. The OS icon is set for Void and FreeBSD. It is centered in the pill only if the font draws it one cell wide, as JetBrainsMono Nerd Font Mono does; the symbols-only fonts, also the one built into Kitty, draw it 1.6 cells wide.
 
 ## RULES
 
@@ -432,7 +435,7 @@ Known deviation: Ghostty (optional) has a single background. `BACKGROUND_ALT` is
 
 Known deviation: Hikaru has one `color-urgent` key for both urgent views and non-NORMAL modes (resize), so it is AMBER, not RED as in Sway. Hikaru draws no bar or titlebar and `color-*` accepts only `#rrggbb`. A personal `~/.config/mako/config` replaces Hikaru's shipped mako layout entirely; the retrocrt mako adapter is colors only, so re-add font/size/anchor keys if needed. waylock has no config file, so its flags live in `hikaru-lock`; the adapter documents them but `install.sh` does not edit that script.
 
-Known deviation: tmux power uses `VISUAL_BG` as the raised segment surface (B, Y) as well as for copy-mode selection; the palette has no other mid-tone between `BACKGROUND_ALT` and the accents. Its bar is `BACKGROUND`, not `BACKGROUND_ALT` as in the flat `retrocrt.conf`. `GREEN` reaches it only through the battery. Separators are Powerline glyphs (built into Kitty; `nerd-fonts-symbols-ttf` or `nerd-fonts-jetbrainsmono` for other terminals); set them to `''` for flat blocks.
+Known deviation: tmux power, and the Vim, Neovim, and Yazi bars, use `VISUAL_BG` as the raised segment surface (B, Y) as well as for selection; the palette has no other mid-tone between `BACKGROUND_ALT` and the accents. The bar itself is `BACKGROUND`, not `BACKGROUND_ALT` as in the flat `retrocrt.conf`. `GREEN` reaches it only through the battery. Separators are Powerline glyphs (Kitty and foot draw them themselves, other terminals need a Nerd Font); set them to `''` for flat blocks.
 
 Known deviation: Sway window classes have no selection chrome. `MAGENTA` is unused there. wofi / fuzzel are not Sway's own programs; add them later as separate adapters.
 
@@ -467,7 +470,8 @@ Then add, if missing:
 ```text
 # ~/.config/kitty/kitty.conf — main terminal on both systems
 include themes/retrocrt.conf
-# or: kitty +kitten themes, then retrocrt under User
+font_family JetBrainsMono Nerd Font Mono
+# colors, instead of the include: kitty +kitten themes, then retrocrt under User
 ```
 
 ```text
@@ -475,7 +479,11 @@ include themes/retrocrt.conf
 # (Void /etc/sway/config, FreeBSD /usr/local/etc/sway/config)
 set $term kitty
 include ~/.config/retrocrt/adapters/sway/colors
+default_border pixel 2
+default_floating_border pixel 2
 ```
+
+The two border lines replace the title bars with a thin border. Windows that are already open keep theirs until you reopen them or run `swaymsg '[all] border pixel 2'`.
 
 The default config ends with a `bar { }` block. On the Void laptop delete it. On FreeBSD replace it with Waybar, on three lines:
 

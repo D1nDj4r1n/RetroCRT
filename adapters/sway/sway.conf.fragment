@@ -1,5 +1,5 @@
 # ~/.config/sway/config fragment — retrocrt
-# Colors only. Keep binds, outputs, input, and gaps.
+# Colors, and no title bars. Keep binds, outputs, input, and gaps.
 #
 # Sway is the main WM and Kitty the main terminal on both systems. Start from
 # the default config (Void: /etc/sway/config, FreeBSD: /usr/local/etc/sway/config)
@@ -7,6 +7,11 @@
 #   set $term kitty
 
 include ~/.config/retrocrt/adapters/sway/colors
+
+# A thin border instead of a title bar (sway's default is "normal", with one).
+# Windows that are already open keep theirs until: swaymsg '[all] border pixel 2'
+default_border pixel 2
+default_floating_border pixel 2
 
 # Wallpaper as a solid surface (optional; leave commented if you use an image):
 # output * bg #0a0e14 solid_color

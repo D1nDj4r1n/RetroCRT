@@ -81,14 +81,18 @@ print_packages() {
     cat <<'EOF'
 # Void Linux, glibc or musl (as root); update first with: xbps-install -Su
 xbps-install -S sway swaylock swayidle swaybg mako kitty foot wl-clipboard dbus elogind \
-    mesa-dri tmux zsh starship git fzf vim neovim yazi nerd-fonts-symbols-ttf dejavu-fonts-ttf
+    mesa-dri tmux zsh starship git fzf vim neovim yazi dejavu-fonts-ttf curl xz
 # elogind gives Sway the seat, sets XDG_RUNTIME_DIR, and suspends on lid close.
 ln -s /etc/sv/dbus /var/service/
 ln -s /etc/sv/elogind /var/service/
 # acpid handles the lid too and conflicts with elogind: turn it off if it is on.
 rm -f /var/service/acpid
-# Icons: Kitty has them built in, nerd-fonts-symbols-ttf gives them to foot.
-# JetBrainsMono Nerd Font comes only with every other family (nerd-fonts-ttf).
+# Font, the same as on FreeBSD (as yourself, not root). xbps has it only together
+# with every other family (nerd-fonts-ttf), so take it from the Nerd Fonts release:
+mkdir -p ~/.local/share/fonts/JetBrainsMono
+curl -fL https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz |
+    tar -xJ -C ~/.local/share/fonts/JetBrainsMono --wildcards 'JetBrainsMonoNerdFontMono-*'
+fc-cache -f
 
 EOF
   fi
@@ -333,6 +337,7 @@ echo "Add these lines if they are not already present:"
 echo
 echo "  kitty, main terminal ($CONFIG/kitty/kitty.conf):"
 echo "    include themes/retrocrt.conf"
+echo "    font_family JetBrainsMono Nerd Font Mono"
 echo
 echo "  sway, main WM ($CONFIG/sway/config). Start from the default config"
 case $SYSTEM in
@@ -342,6 +347,10 @@ case $SYSTEM in
 esac
 echo "    set \$term kitty"
 echo "    include $DEST/adapters/sway/colors"
+echo "    default_border pixel 2"
+echo "    default_floating_border pixel 2"
+echo "  The border lines remove the title bars; for windows that are already open:"
+echo "    swaymsg '[all] border pixel 2'"
 if [ "$SYSTEM" != freebsd ]; then
   echo "  Laptop: delete its bar { } block; tmux shows battery, time, and date."
 fi

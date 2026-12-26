@@ -44,6 +44,13 @@ set termguicolors
 " Esc działa od razu, jak w Neovimie. Bez ttimeout Vim czeka 1 s, czy to nie
 " początek klawisza funkcyjnego, i przez ten czas pokazuje stary tryb.
 set ttimeout ttimeoutlen=50
+" Kształt kursora jak w Neovimie: NORMAL blok, INSERT kreska, REPLACE
+" podkreślenie. Bez tego Vim zostawia kreskę, którą ustawił zsh.
+let &t_SI = "\e[6 q"
+let &t_SR = "\e[4 q"
+let &t_EI = "\e[2 q"
+let &t_ti .= "\e[2 q"
+let &t_te .= "\e[0 q"
 if has('clipboard')
   set clipboard=unnamedplus
 elseif executable('wl-copy') && !empty($WAYLAND_DISPLAY)
@@ -84,6 +91,13 @@ let g:netrw_winsize = 25
 set laststatus=2
 set noshowmode
 
+" Układ jak w pasku tmux (adapters/tmux/power.conf): tryb, plik na VISUAL_BG, typ
+" i kodowanie na BACKGROUND_ALT, z prawej pozycja. Strzałki to znaki Powerline
+" (Kitty i foot rysują je same); dla płaskich bloków ustaw wszystkie na ''.
+let s:prawo = "\ue0b0"
+let s:cienka = "\ue0b1"
+let s:lewo = "\ue0b2"
+
 " Kolory trybów jak w motywie retrocrt: NORMAL CYAN; INSERT, CMD, TERMINAL
 " i pytania AMBER (wpisywanie); VISUAL i SELECT MAGENTA; REPLACE RED.
 let s:tryby = {
@@ -105,34 +119,34 @@ let s:tryby = {
 function! RetroMode()
   let [l:nazwa, l:gui, l:cterm] = get(s:tryby, mode(), [mode(), '#00d4c8', 44])
   execute 'hi! RetroMode guifg=#0a0e14 guibg=' . l:gui . ' ctermfg=233 ctermbg=' . l:cterm . ' cterm=bold gui=bold'
-  return ' ' . l:nazwa . ' '
+  execute 'hi! RetroModeSep guifg=' . l:gui . ' guibg=#1e3a4c ctermfg=' . l:cterm . ' ctermbg=237'
+  return l:nazwa
 endfunction
 
 " :colorscheme czyści grupy, więc ustawiamy je przy starcie i po zmianie motywu.
 function! s:Kolory()
-  hi RetroSep   guifg=#00d4c8 guibg=#121820 ctermfg=44  ctermbg=234
-  hi RetroInfo  guifg=#c8d0d8 guibg=#121820 ctermfg=251 ctermbg=234
-  hi RetroDim   guifg=#5a6570 guibg=#121820 ctermfg=241 ctermbg=234
-  hi RetroRight guifg=#0a0e14 guibg=#00d4c8 ctermfg=233 ctermbg=44 cterm=bold gui=bold
+  hi RetroFile     guifg=#c8d0d8 guibg=#1e3a4c ctermfg=251 ctermbg=237
+  hi RetroFileSep  guifg=#1e3a4c guibg=#121820 ctermfg=237 ctermbg=234
+  hi RetroInfo     guifg=#5a6570 guibg=#121820 ctermfg=241 ctermbg=234
+  hi RetroInfoSep  guifg=#121820 guibg=#0a0e14 ctermfg=234 ctermbg=233
+  hi RetroPosSep   guifg=#1e3a4c guibg=#0a0e14 ctermfg=237 ctermbg=233
+  hi RetroRightSep guifg=#00d4c8 guibg=#1e3a4c ctermfg=44  ctermbg=237
+  hi RetroRight    guifg=#0a0e14 guibg=#00d4c8 ctermfg=233 ctermbg=44 cterm=bold gui=bold
   call RetroMode()
 endfunction
 call s:Kolory()
 
 " Lista w join(), nie set statusline+=: tam odstęp to ukośnik i spacja na końcu
 " linii, a gdy spacja zniknie, w pasku zostaje sam ukośnik.
+" Odstępy stoją poza %{}, bo Vim obcina spację na początku wyniku.
 let &statusline = join([
-      \ '%#RetroMode#%{RetroMode()}',
-      \ '%#RetroSep# │ ',
-      \ '%#RetroInfo#%f',
-      \ '%#RetroDim# %m%r',
-      \ '%#RetroSep# │ ',
-      \ '%#RetroDim#%y',
-      \ '%#RetroSep# │ ',
-      \ "%#RetroDim#%{&fileencoding!=''?&fileencoding:&encoding}",
+      \ '%#RetroMode# %{RetroMode()} %#RetroModeSep#' . s:prawo,
+      \ '%#RetroFile# %<%f%( %m%r%) %#RetroFileSep#' . s:prawo,
+      \ '%#RetroInfo#%( %y ' . s:cienka . '%)',
+      \ " %{&fileencoding!=''?&fileencoding:&encoding} %#RetroInfoSep#" . s:prawo,
       \ '%=',
-      \ '%#RetroSep# │ ',
-      \ '%#RetroInfo#%p%% %l:%c ',
-      \ '%#RetroRight# CRT ',
+      \ '%#RetroPosSep#' . s:lewo . '%#RetroFile# %p%% %l:%c ',
+      \ '%#RetroRightSep#' . s:lewo . '%#RetroRight# CRT ',
       \ ], '')
 
 augroup RetroStatus
