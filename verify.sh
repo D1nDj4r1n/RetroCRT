@@ -144,7 +144,25 @@ fi
 echo
 echo "=== yazi theme.toml ==="
 if command -v python3 >/dev/null 2>&1; then
-  check "yazi theme.toml is valid TOML" python3 -I -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' adapters/yazi/theme.toml
+  if yzout=$(python3 -I - adapters/yazi/theme.toml 2>&1 <<'PY'
+import sys, tomllib
+d = tomllib.load(open(sys.argv[1], "rb"))
+right, left = "\ue0b0", "\ue0b2"
+status, bar = d["status"], d["status"]["overall"]["bg"]
+assert bar == d["app"]["overall"]["bg"], "the bar is not BACKGROUND"
+assert status["sep_left"]["close"] == right and status["sep_right"]["open"] == left, "status bar without arrows"
+for mode in ("normal", "select", "unset"):
+    pill, alt = d["mode"][mode + "_main"]["bg"], d["mode"][mode + "_alt"]["bg"]
+    assert len({pill, alt, bar}) == 3, f"{mode}: an arrow between two equal surfaces is invisible"
+assert d["tabs"]["sep_inner"] == {"open": left, "close": right}, "tabs without arrows"
+# One cell on each side, or the hovered row shifts against the others.
+assert all(len(v) == 1 for v in d["indicator"]["padding"].values()), "indicator padding is not one cell"
+PY
+  ); then
+    ok "yazi theme.toml: valid TOML; bars with arrows as tmux power; hovered row in line"
+  else
+    bad "yazi theme.toml: $(printf '%s\n' "$yzout" | tail -n 1)"
+  fi
 else
   printf 'SKIP  python3 not installed (yazi TOML not parsed)\n'
 fi
@@ -827,6 +845,14 @@ for t in error:e05050 warning:ffb020; do
     bad "swaynag [${t%%:*}] is missing a colour (swaynag then shows its own)"
   fi
 done
+# No title bars: the same lines in the fragment, the README, and the installer.
+nt_ok=1
+for f in adapters/sway/sway.conf.fragment README.md install.sh; do
+  for k in 'default_border pixel 2' 'default_floating_border pixel 2'; do
+    grep -q "$k" "$f" || { bad "$f lacks: $k"; nt_ok=0; }
+  done
+done
+[ "$nt_ok" -eq 0 ] || ok "sway: title bars off in the fragment, the README, and install.sh"
 # sway takes a line that ends in } as the end of a block, so a one-line
 # "bar { swaybar_command waybar }" makes it reject the whole config.
 oneline=$(grep -nE 'bar \{ *[a-z_]+ .*\}' README.md install.sh adapters/sway/* dotfiles/waybar/README.md || true)
@@ -834,10 +860,12 @@ if [ -z "$oneline" ]; then ok "no one-line sway bar block in the instructions"; 
 if command -v sway >/dev/null 2>&1; then
   mkdir -p "$tmp/run"
   chmod 700 "$tmp/run"
-  printf 'set $term kitty\nbindsym Mod4+Return exec $term\ninclude %s/adapters/sway/colors\nbar {\n    swaybar_command waybar\n}\n' "$ROOT" > "$tmp/sway.conf"
+  { printf 'set $term kitty\nbindsym Mod4+Return exec $term\n'
+    sed "s#~/.config/retrocrt#$ROOT#" adapters/sway/sway.conf.fragment
+    printf 'bar {\n    swaybar_command waybar\n}\n'; } > "$tmp/sway.conf"
   if swayout=$(env -u WAYLAND_DISPLAY -u DISPLAY -u SWAYSOCK XDG_RUNTIME_DIR="$tmp/run" \
       WLR_BACKENDS=headless WLR_RENDERER=pixman sway --validate -c "$tmp/sway.conf" 2>&1); then
-    ok "sway --validate accepts the colors and the Waybar block"
+    ok "sway --validate accepts the fragment and the Waybar block"
   else
     bad "sway --validate: $swayout"
   fi
@@ -942,10 +970,10 @@ fi
 pk_void=$(RETROCRT_SYSTEM=void sh "$ROOT/install.sh" --packages)
 pk_bsd=$(RETROCRT_SYSTEM=freebsd sh "$ROOT/install.sh" --packages)
 pk_ok=1
-for w in 'xbps-install -S' elogind dbus '/var/service/' 'git clone' 'dbus-run-session sway'; do
+for w in 'xbps-install -S' elogind dbus '/var/service/' 'JetBrainsMono.tar.xz' 'fc-cache' 'git clone' 'dbus-run-session sway'; do
   case $pk_void in *"$w"*) ;; *) bad "--packages for Void lacks: $w"; pk_ok=0 ;; esac
 done
-for w in 'pkg install' seatd dbus 'pw groupmod video' waybar 'git clone' 'dbus-run-session sway'; do
+for w in 'pkg install' seatd dbus 'pw groupmod video' waybar nerd-fonts-jetbrainsmono 'git clone' 'dbus-run-session sway'; do
   case $pk_bsd in *"$w"*) ;; *) bad "--packages for FreeBSD lacks: $w"; pk_ok=0 ;; esac
 done
 case $pk_void in *'pkg install'*|*waybar*) bad "--packages for Void lists FreeBSD packages"; pk_ok=0 ;; esac

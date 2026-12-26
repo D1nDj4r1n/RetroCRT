@@ -4,6 +4,13 @@
 local crt = require("retrocrt")
 local p = crt.palette
 
+-- Układ jak w pasku tmux (adapters/tmux/power.conf): tryb, plik na VISUAL_BG, typ
+-- i kodowanie na BACKGROUND_ALT, z prawej pozycja. Strzałki to znaki Powerline
+-- (Kitty i foot rysują je same); dla płaskich bloków ustaw wszystkie na "".
+local right = vim.fn.nr2char(0xe0b0)
+local thin = vim.fn.nr2char(0xe0b1)
+local left = vim.fn.nr2char(0xe0b2)
+
 local labels = {
   n = "NORMAL",
   i = "INSERT",
@@ -22,14 +29,18 @@ local labels = {
 
 local function mode_pill(mode)
   vim.api.nvim_set_hl(0, "RetroMode", { fg = p.BACKGROUND, bg = crt.mode_color(mode), bold = true })
+  vim.api.nvim_set_hl(0, "RetroModeSep", { fg = crt.mode_color(mode), bg = p.VISUAL_BG })
 end
 
 -- :colorscheme czyści grupy, więc ustawiamy je przy starcie i po każdej zmianie motywu
 local function highlights()
   mode_pill(vim.fn.mode())
-  vim.api.nvim_set_hl(0, "RetroSep", { fg = p.CYAN, bg = p.BACKGROUND_ALT })
-  vim.api.nvim_set_hl(0, "RetroInfo", { fg = p.FOREGROUND, bg = p.BACKGROUND_ALT })
-  vim.api.nvim_set_hl(0, "RetroDim", { fg = p.DIM, bg = p.BACKGROUND_ALT })
+  vim.api.nvim_set_hl(0, "RetroFile", { fg = p.FOREGROUND, bg = p.VISUAL_BG })
+  vim.api.nvim_set_hl(0, "RetroFileSep", { fg = p.VISUAL_BG, bg = p.BACKGROUND_ALT })
+  vim.api.nvim_set_hl(0, "RetroInfo", { fg = p.DIM, bg = p.BACKGROUND_ALT })
+  vim.api.nvim_set_hl(0, "RetroInfoSep", { fg = p.BACKGROUND_ALT, bg = p.BACKGROUND })
+  vim.api.nvim_set_hl(0, "RetroPosSep", { fg = p.VISUAL_BG, bg = p.BACKGROUND })
+  vim.api.nvim_set_hl(0, "RetroRightSep", { fg = p.CYAN, bg = p.VISUAL_BG })
   vim.api.nvim_set_hl(0, "RetroRight", { fg = p.BACKGROUND, bg = p.CYAN, bold = true })
 end
 highlights()
@@ -38,22 +49,18 @@ highlights()
 function _G.RetroNvimMode()
   local m = vim.fn.mode()
   mode_pill(m)
-  return " " .. (labels[m] or m) .. " "
+  return labels[m] or m
 end
 
+-- odstępy stoją poza %{}, bo Neovim obcina spację na początku wyniku
 vim.opt.statusline = table.concat({
-  "%#RetroMode#%{v:lua.RetroNvimMode()}",
-  "%#RetroSep# │ ",
-  "%#RetroInfo#%f",
-  "%#RetroDim# %m%r",
-  "%#RetroSep# │ ",
-  "%#RetroDim#%y",
-  "%#RetroSep# │ ",
-  "%#RetroDim#%{&fileencoding!=''?&fileencoding:&encoding}",
+  "%#RetroMode# %{v:lua.RetroNvimMode()} %#RetroModeSep#" .. right,
+  "%#RetroFile# %<%f%( %m%r%) %#RetroFileSep#" .. right,
+  "%#RetroInfo#%( %y " .. thin .. "%)",
+  " %{&fileencoding!=''?&fileencoding:&encoding} %#RetroInfoSep#" .. right,
   "%=",
-  "%#RetroSep# │ ",
-  "%#RetroInfo#%p%% %l:%c ",
-  "%#RetroRight# NVIM ",
+  "%#RetroPosSep#" .. left .. "%#RetroFile# %p%% %l:%c ",
+  "%#RetroRightSep#" .. left .. "%#RetroRight# NVIM ",
 })
 
 local group = vim.api.nvim_create_augroup("RetroStatus", { clear = true })

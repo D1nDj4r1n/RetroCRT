@@ -4,7 +4,10 @@
 #   eval "$(starship init zsh)"
 # Same file on Void Linux and FreeBSD (Starship 1.28 on both).
 # Glyphs are Nerd Font code points written as TOML escapes, so this file is
-# ASCII; the fonts are in ./install.sh --packages (Kitty has them built in).
+# ASCII. Font: JetBrainsMono Nerd Font Mono on both systems (./install.sh
+# --packages). Its icons are one cell wide, so the logo sits in the middle of
+# the pill; the icons of the symbols-only fonts (Kitty's built-in one too) are
+# 1.6 cells wide and hang out of it, down and to the right.
 #
 #   [ OS user@host ]> ~/path >  > git >        < langs < 3s < x 1
 #   >                                  (vi mode: INSERT AMBER, NORMAL CYAN)
