@@ -9,3 +9,6 @@ require("config.options")
 require("config.keymaps")
 require("config.ui")
 require("plugins.oil")
+require("oil").setup({
+    default_file_explorer = true,
+})
